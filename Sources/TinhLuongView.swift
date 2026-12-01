@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 /// Tính lương Nhã — không lưu gì lên server, chỉ đọc chi ứng của Nhã trong tháng
@@ -14,9 +13,6 @@ struct TinhLuongView: View {
     @State private var hasLoaded = false
     @State private var luongHienTaiText = Self.formatThousands("10000000")
     @State private var showUngDetail = false
-    /// Dữ liệu thô 6 tháng gần đây (kết thúc ở currentDate) — giữ raw để biểu đồ tự cập nhật theo
-    /// lương hiện tại đang gõ.
-    @State private var luong6ThangRaw: [(thang: Int, nam: Int, luong: LuongShipperDto)] = []
     @FocusState private var luongFocused: Bool
 
     /// NguyenLieuId cố định "Ứng (Nhã)" như backend (ThongKeService.UngNguyenLieuId) — KHÔNG lọc theo Ten.
@@ -38,18 +34,6 @@ struct TinhLuongView: View {
     private func tinhKetQua(_ luong: LuongShipperDto) -> Double { luongHienTai - luong.chiUng }
 
     private var ketQua: Double? { luong.map(tinhKetQua) }
-
-    fileprivate struct ThangKetQua: Identifiable {
-        let thang: Int
-        let nam: Int
-        let ketQua: Double
-        var id: String { "\(nam)-\(thang)" }
-        var label: String { "T\(thang)" }
-    }
-
-    private var bieuDo6Thang: [ThangKetQua] {
-        luong6ThangRaw.map { ThangKetQua(thang: $0.thang, nam: $0.nam, ketQua: tinhKetQua($0.luong)) }
-    }
 
     var body: some View {
         NavigationStack {
@@ -89,12 +73,6 @@ struct TinhLuongView: View {
                         } footer: {
                             Text("Còn nhận = Lương hiện tại − Đã ứng")
                         }
-
-                        if !bieuDo6Thang.isEmpty {
-                            Section("6 tháng gần đây") {
-                                KetQua6ThangChart(items: bieuDo6Thang)
-                            }
-                        }
                     }
                     .nenApp()
                     .scrollDismissesKeyboard(.interactively)
@@ -119,6 +97,12 @@ struct TinhLuongView: View {
 
     private func load() async {
         let cal = Calendar.current
+        // Server chỉ giữ tiền ứng tháng này + tháng trước — chọn tháng cũ hơn thì về tháng trước (chủ quán 02/12/2026:
+        // thiếu tiền ứng thì không cho xem để khỏi sai).
+        if let moc = cal.date(byAdding: .month, value: -1, to: Date()),
+           cal.compare(currentDate, to: moc, toGranularity: .month) == .orderedAscending {
+            currentDate = moc
+        }
         let thang = cal.component(.month, from: currentDate)
         let nam = cal.component(.year, from: currentDate)
 
@@ -126,58 +110,6 @@ struct TinhLuongView: View {
         async let b = APIClient.shared.getChiTieuByMonth(year: nam, month: thang)
         (luong, chiTieuMonthItems) = await (a, b)
         hasLoaded = true
-
-        await load6Thang()
-    }
-
-    /// 6 tháng gần đây tính tới currentDate — gọi song song, giữ đúng thứ tự tăng dần cho biểu đồ.
-    private func load6Thang() async {
-        let cal = Calendar.current
-        let thangNamList: [(thang: Int, nam: Int)] = (0..<6).reversed().compactMap { offset in
-            guard let d = cal.date(byAdding: .month, value: -offset, to: currentDate) else { return nil }
-            return (cal.component(.month, from: d), cal.component(.year, from: d))
-        }
-        let ten = shipperTen
-
-        let results = await withTaskGroup(of: (Int, Int, Int, LuongShipperDto?).self) { group in
-            for (index, tn) in thangNamList.enumerated() {
-                group.addTask {
-                    let luong = await APIClient.shared.getLuongShipperThang(ten: ten, thang: tn.thang, nam: tn.nam)
-                    return (index, tn.thang, tn.nam, luong)
-                }
-            }
-            var collected: [(Int, Int, Int, LuongShipperDto?)] = []
-            for await item in group { collected.append(item) }
-            return collected.sorted { $0.0 < $1.0 }
-        }
-
-        luong6ThangRaw = results.compactMap { _, thang, nam, luong in
-            luong.map { (thang: thang, nam: nam, luong: $0) }
-        }
-    }
-}
-
-private struct KetQua6ThangChart: View {
-    let items: [TinhLuongView.ThangKetQua]
-
-    var body: some View {
-        Chart(items) { item in
-            BarMark(x: .value("Tháng", item.label), y: .value("Còn nhận", item.ketQua))
-                .foregroundStyle(item.ketQua >= 0 ? Color.brandPrimary.gradient : Color.dangerColor.gradient)
-                .cornerRadius(6)
-        }
-        .chartYAxis {
-            AxisMarks(position: .leading) { value in
-                AxisGridLine()
-                AxisValueLabel {
-                    if let d = value.as(Double.self) {
-                        Text(HoaDonFormatting.moneyShort(d)).font(.caption2)
-                    }
-                }
-            }
-        }
-        .frame(height: 180)
-        .padding(.vertical, 8)
     }
 }
 
