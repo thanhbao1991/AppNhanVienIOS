@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Tab Ship — bản rút gọn của AppShipperAndroid (MainActivity + HoaDonAdapter), cùng API /api/shipper/*
-/// nhưng lọc đơn ESC cho shipper "Nhã" (Android là Khánh) và CHỈ đơn phân loại Ship (bỏ AppDatHang).
+/// nhưng lọc đơn ESC cho shipper "Nhã" (Android là Khánh): đơn Ship + đơn AppDatHang giao tận nơi (bỏ đơn nhận tại quán).
 /// Giữ: tổng Tiền mặt/CK/Trả nợ trong ngày, danh sách đơn, 4 thao tác Tiền mặt/Chuyển khoản/Ghi nợ
 /// (= F1/F4/F12 Desktop)/Trả nợ. Bỏ: nút Tí nữa CK, dải chip theo nhóm, đọc TTS, dịch vụ nền SignalR, popup — tải lại khi mở tab,
 /// kéo xuống hoặc quay lại app.
@@ -139,8 +139,9 @@ struct ShipView: View {
         let ymd = DateNavFormat.queryDate.string(from: currentDate)
         let list = await APIClient.shared.getShipperList(dateYmd: ymd, shipper: Self.shipper)
         guard generation == loadGeneration else { return }
-        // Chỉ đơn Ship — AppDatHang (đơn app khách) không hiện ở tab này.
-        if let list { hoaDons = list.filter { ($0.phanLoai ?? "Ship") == "Ship" } } else if !hasLoaded { hoaDons = [] }
+        // Đơn Ship + đơn app khách GIAO TẬN NƠI (chủ quán 03/12/2026). Đơn app "Nhận tại quán" cũng gắn
+        // NguoiShip=Nhã nhưng không đi giao → bỏ.
+        if let list { hoaDons = list.filter { $0.nhanTaiQuan != true } } else if !hasLoaded { hoaDons = [] }
         loadFailed = list == nil
         hasLoaded = true
     }

@@ -280,6 +280,8 @@ struct ShipperHoaDonDto: Decodable, Identifiable {
     let khachHangId: String?
     /// "Ship" | "AppDatHang" — nil ở backend cũ chưa trả field.
     let phanLoai: String?
+    /// Đơn app khách chọn "Nhận tại quán" — vẫn bị gán NguoiShip=Nhã nhưng không phải đơn giao.
+    let nhanTaiQuan: Bool?
 
     var tenHienThi: String { (tenKhachHangText?.isEmpty == false) ? tenKhachHangText! : "Khách lẻ" }
     var tongNo: Double { tongNoKhachHang ?? 0 }
