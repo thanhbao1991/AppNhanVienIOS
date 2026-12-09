@@ -11,9 +11,26 @@ final class ThongBaoBadge: ObservableObject {
     @Published private(set) var soChuaXem = 0
     @Published var moChuong = false
 
-    func refresh() async {
-        guard Prefs.isLoggedIn, let list = await APIClient.shared.getThongBaoDon(take: 50) else { return }
-        soChuaXem = list.filter { ThongBaoFormatting.moc($0.taoLuc) > Prefs.thongBaoDaXemDen }.count
+    /// Nút chuông có ở cả 4 tab, nút nào cũng tự gọi refresh() lúc hiện ra/app vào lại → trước 09/12/2026 mỗi lần
+    /// mở app gọi API 4 lần cùng 1 giây (log nginx). Gộp lại: đang tải thì chờ chung lượt đó; vừa tải xong chưa
+    /// tới 5 giây thì bỏ qua. `batBuoc` (có push mới tới) thì luôn tải lại.
+    private var dangTai: Task<Void, Never>?
+    private var taiXongLuc: Date?
+
+    func refresh(batBuoc: Bool = false) async {
+        if let dangTai {
+            await dangTai.value
+            if !batBuoc { return }
+        }
+        if !batBuoc, let taiXongLuc, -taiXongLuc.timeIntervalSinceNow < 5 { return }
+        let t = Task { @MainActor in
+            guard Prefs.isLoggedIn, let list = await APIClient.shared.getThongBaoDon(take: 50) else { return }
+            self.soChuaXem = list.filter { ThongBaoFormatting.moc($0.taoLuc) > Prefs.thongBaoDaXemDen }.count
+            self.taiXongLuc = Date()
+        }
+        dangTai = t
+        await t.value
+        if dangTai == t { dangTai = nil }
     }
 
     func danhDauDaXem(_ moiNhat: ThongBaoNoiBoDto?) {
@@ -214,7 +231,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     // Không có hàm này iOS im lặng nuốt push khi app đang mở.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        await ThongBaoBadge.shared.refresh()
+        await ThongBaoBadge.shared.refresh(batBuoc: true)
         return [.banner, .list, .sound]
     }
 

@@ -46,9 +46,12 @@ actor APIClient {
                     return await send(retried, allowRefresh: false)
                 }
                 // Refresh thất bại thật (token bị thu hồi/hết hạn ở nơi khác) — không có gì tự cứu
-                // được nữa, phải đưa app quay về màn hình login thay vì để lỗi 401 lặng lẽ.
-                Prefs.clear()
-                NotificationCenter.default.post(name: .sessionExpired, object: nil)
+                // được nữa, phải đưa app quay về màn hình login thay vì để lỗi 401 lặng lẽ. Phát trên
+                // main: ContentView nhận tin này đổi @State isLoggedIn (đổi state SwiftUI ngoài main → cảnh báo/giật).
+                await MainActor.run {
+                    Prefs.clear()
+                    NotificationCenter.default.post(name: .sessionExpired, object: nil)
+                }
             }
             return (data, http)
         } catch {
