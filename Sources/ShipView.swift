@@ -24,52 +24,65 @@ struct ShipView: View {
     @State private var alertMessage: String?
 
     var body: some View {
+        voiThongBaoLoi(voiTraNo(voiXacNhan(khung)))
+    }
+
+    /// body tách nhiều phần (24/12/2026): máy build Intel của CI chậm, cả chuỗi modifier dài trong 1 biểu thức vượt giới
+    /// hạn thời gian type-check ("unable to type-check this expression in reasonable time") → mỗi phần type-check riêng.
+    private var khung: some View {
         NavigationStack {
-            Group {
-                if !hasLoaded {
-                    fullScreenLoading()
-                } else {
-                    List {
-                        if loadFailed {
-                            Section { LoadErrorRow(text: "Chưa tải được danh sách đơn") { Task { await load() } } }
-                        }
-                        Section { summaryRow }
-                        if hoaDons.isEmpty && !loadFailed {
-                            Section {
-                                EmptyStateView(symbol: "bicycle", title: "Chưa có đơn ship",
-                                               message: "Chưa có đơn ship hôm nay.")
-                            }
-                        }
-                        ForEach(Array(hoaDons.enumerated()), id: \.element.id) { index, hd in
-                            Section {
-                                ShipOrderRows(hd: hd, busy: busyId == hd.id, disabled: busyId != nil) { action in
-                                    if action == .traNo { startTraNo(hd) } else { pending = PendingAction(hd: hd, kind: action) }
-                                }
-                            } header: {
-                                if index == 0 { Text("\(hoaDons.count) đơn") }
-                            }
-                        }
-                    }
-                    .listStyle(.insetGrouped)
-                    .nenApp()
-                    .refreshable { await load() }
-                }
-            }
-            // Ngày nằm giữa thanh trên (giữa tài khoản và chuông) — tiết kiệm chỗ (chủ quán 2026-11-08).
-            .toolbar { ToolbarItem(placement: .principal) { DateStepperBar(date: $currentDate) { Task { await load() } } } }
-            .navigationBarTitleDisplayMode(.inline)
-            .staffToolbar(isLoggedIn: $isLoggedIn)
+            noiDung
+                // Ngày nằm giữa thanh trên (giữa tài khoản và chuông) — tiết kiệm chỗ (chủ quán 2026-11-08).
+                .toolbar { ToolbarItem(placement: .principal) { DateStepperBar(date: $currentDate) { Task { await load() } } } }
+                .navigationBarTitleDisplayMode(.inline)
+                .staffToolbar(isLoggedIn: $isLoggedIn)
         }
         .task { await load() }
         .onChange(of: scenePhase) { phase in
             if phase == .active && hasLoaded { Task { await load() } }
         }
-        .confirmationDialog(
-            pending.map { "\($0.kind.label) — \($0.hd.tenHienThi)" } ?? "",
-            isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-            titleVisibility: .visible,
-            presenting: pending
-        ) { p in
+    }
+
+    @ViewBuilder
+    private var noiDung: some View {
+        if !hasLoaded {
+            fullScreenLoading()
+        } else {
+            danhSach
+        }
+    }
+
+    private var danhSach: some View {
+        List {
+            if loadFailed {
+                Section { LoadErrorRow(text: "Chưa tải được danh sách đơn") { Task { await load() } } }
+            }
+            Section { summaryRow }
+            if hoaDons.isEmpty && !loadFailed {
+                Section {
+                    EmptyStateView(symbol: "bicycle", title: "Chưa có đơn ship",
+                                   message: "Chưa có đơn ship hôm nay.")
+                }
+            }
+            ForEach(Array(hoaDons.enumerated()), id: \.element.id) { index, hd in
+                Section {
+                    ShipOrderRows(hd: hd, busy: busyId == hd.id, disabled: busyId != nil) { action in
+                        if action == .traNo { startTraNo(hd) } else { pending = PendingAction(hd: hd, kind: action) }
+                    }
+                } header: {
+                    if index == 0 { Text("\(hoaDons.count) đơn") }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .nenApp()
+        .refreshable { await load() }
+    }
+
+    private func voiXacNhan<V: View>(_ v: V) -> some View {
+        let tieuDe: String = pending.map { "\($0.kind.label) — \($0.hd.tenHienThi)" } ?? ""
+        let dangMo = Binding<Bool>(get: { pending != nil }, set: { if !$0 { pending = nil } })
+        return v.confirmationDialog(tieuDe, isPresented: dangMo, titleVisibility: .visible, presenting: pending) { p in
             Button("Xác nhận \(p.kind.label.lowercased())", role: p.kind == .ghiNo ? ButtonRole.destructive : nil) {
                 Task { await run(p.kind, hd: p.hd) }
             }
@@ -77,32 +90,32 @@ struct ShipView: View {
         } message: { p in
             Text(p.hd.conLai > 0 ? "Đơn còn \(HoaDonFormatting.money(p.hd.conLai))" : "")
         }
-        .alert(
-            traNoTarget.map { "\($0.tenHienThi) đang nợ \(HoaDonFormatting.money($0.tongNo))" } ?? "",
-            isPresented: Binding(get: { traNoTarget != nil }, set: { if !$0 { traNoTarget = nil } }),
-            presenting: traNoTarget
-        ) { hd in
-            TextField("VD: 150", text: $traNoInput)
-                .keyboardType(.numberPad)
-            Button("Tiếp tục") { checkTraNo(hd) }
-            Button("Huỷ", role: .cancel) {}
-        } message: { _ in
-            Text("Tổng tiền khách đưa (nghìn). VD 150.000đ → 150")
-        }
-        .alert(
-            "Xác nhận trả nợ",
-            isPresented: Binding(get: { traNoConfirm != nil }, set: { if !$0 { traNoConfirm = nil } }),
-            presenting: traNoConfirm
-        ) { c in
-            Button("Xác nhận") { Task { await run(.traNo, hd: c.hd, traNoNghin: c.nghin) } }
-            Button("Huỷ", role: .cancel) {}
-        } message: { c in
-            Text("Khách đưa \(HoaDonFormatting.money(Double(c.nghin) * 1000))\nDự kiến trả nợ: \(HoaDonFormatting.money(c.duKien))")
-        }
-        .alert(
-            alertMessage ?? "",
-            isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })
-        ) {
+    }
+
+    private func voiTraNo<V: View>(_ v: V) -> some View {
+        let tieuDe: String = traNoTarget.map { "\($0.tenHienThi) đang nợ \(HoaDonFormatting.money($0.tongNo))" } ?? ""
+        let moNhap = Binding<Bool>(get: { traNoTarget != nil }, set: { if !$0 { traNoTarget = nil } })
+        let moXacNhan = Binding<Bool>(get: { traNoConfirm != nil }, set: { if !$0 { traNoConfirm = nil } })
+        return v
+            .alert(tieuDe, isPresented: moNhap, presenting: traNoTarget) { hd in
+                TextField("VD: 150", text: $traNoInput)
+                    .keyboardType(.numberPad)
+                Button("Tiếp tục") { checkTraNo(hd) }
+                Button("Huỷ", role: .cancel) {}
+            } message: { _ in
+                Text("Tổng tiền khách đưa (nghìn). VD 150.000đ → 150")
+            }
+            .alert("Xác nhận trả nợ", isPresented: moXacNhan, presenting: traNoConfirm) { c in
+                Button("Xác nhận") { Task { await run(.traNo, hd: c.hd, traNoNghin: c.nghin) } }
+                Button("Huỷ", role: .cancel) {}
+            } message: { c in
+                Text("Khách đưa \(HoaDonFormatting.money(Double(c.nghin) * 1000))\nDự kiến trả nợ: \(HoaDonFormatting.money(c.duKien))")
+            }
+    }
+
+    private func voiThongBaoLoi<V: View>(_ v: V) -> some View {
+        let dangMo = Binding<Bool>(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })
+        return v.alert(alertMessage ?? "", isPresented: dangMo) {
             Button("OK", role: .cancel) {}
         }
     }
