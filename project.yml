@@ -15,7 +15,9 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
-        CFBundleDisplayName: Chi Tiêu
+        # 24/12/2026: tên trên App Store đổi thành "Đenn Nhân Viên" (chủ quán) — tên dưới biểu tượng phải khớp, Apple từ chối
+        # (Guideline 2.3.8) nếu khác hẳn tên store. Trước đây: "Chi Tiêu".
+        CFBundleDisplayName: Nhân Viên
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
         UILaunchScreen: {}
