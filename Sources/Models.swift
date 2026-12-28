@@ -260,6 +260,10 @@ struct LuongShipperDto: Decodable {
     let doanhThuShip: Double
     let chiXang: Double
     let chiUng: Double
+    /// Thưởng làm đủ tháng, không nghỉ ngày nào (28/12/2026) — máy chủ tính sẵn từ câu trả lời hằng ngày ở AppQuanLyIOS.
+    let thuongDuThang: Double?
+    /// Lý do ("Nghỉ 2 ngày (5/1, 12/1)"…); nil = tháng này không có dòng thưởng.
+    let ghiChuDuThang: String?
 }
 
 struct ActionResult { let success: Bool; let message: String?; var warnings: [String] = [] }

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Tính lương Nhã — không lưu gì lên server, chỉ đọc chi ứng của Nhã trong tháng
 /// (GET /api/ThongKe/luong-shipper-thang). Lương hiện tại là ô nhập tại chỗ để thử nhiều kịch bản.
-/// Công thức: Còn nhận = Lương hiện tại − Ứng.
+/// Công thức: Còn nhận = Lương hiện tại + Thưởng đủ tháng − Ứng.
 struct TinhLuongView: View {
     @Binding var isLoggedIn: Bool
     private let shipperTen = "Nhã"
@@ -31,7 +31,7 @@ struct TinhLuongView: View {
         return HoaDonFormatting.moneyFormatter.string(from: NSNumber(value: value)) ?? digits
     }
 
-    private func tinhKetQua(_ luong: LuongShipperDto) -> Double { luongHienTai - luong.chiUng }
+    private func tinhKetQua(_ luong: LuongShipperDto) -> Double { luongHienTai + (luong.thuongDuThang ?? 0) - luong.chiUng }
 
     private var ketQua: Double? { luong.map(tinhKetQua) }
 
@@ -60,6 +60,16 @@ struct TinhLuongView: View {
                                     }
                                 Text("đ").foregroundColor(.secondary)
                             }
+                            if let ghiChu = luong?.ghiChuDuThang {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Thưởng đủ tháng")
+                                        Text(ghiChu).font(.caption).foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    MoneyText(value: luong?.thuongDuThang ?? 0, color: .successColor)
+                                }
+                            }
                             Button { showUngDetail = true } label: {
                                 HStack {
                                     Text("Đã ứng").foregroundColor(.primary)
@@ -71,7 +81,7 @@ struct TinhLuongView: View {
                                 }
                             }
                         } footer: {
-                            Text("Còn nhận = Lương hiện tại − Đã ứng")
+                            Text("Còn nhận = Lương hiện tại + Thưởng đủ tháng − Đã ứng")
                         }
                     }
                     .nenApp()
