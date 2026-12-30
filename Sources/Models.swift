@@ -11,6 +11,9 @@ struct ApiEnvelope<T: Decodable>: Decodable {
 
 // ---- Auth ----
 
+/// GET /api/nhan-vien-app/phien-ban — bản đang chạy < toiThieu thì app bị chặn tới khi cập nhật (PhienBanGate).
+struct PhienBanNhanVienDto: Decodable { let toiThieu: Int?; let link: String?; let thongBao: String? }
+
 struct LoginRequest: Encodable { let taiKhoan: String; let matKhau: String; let thietBi: String?; let nenTang: String?; let thietBiId: String? }
 struct RefreshRequest: Encodable { let refreshToken: String; let thietBi: String?; let nenTang: String?; let thietBiId: String? }
 

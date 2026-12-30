@@ -34,6 +34,10 @@ actor APIClient {
     private var refreshTask: Task<String?, Never>?
 
     private func send(_ req: URLRequest, allowRefresh: Bool = true) async -> (Data?, HTTPURLResponse?) {
+        // Mọi request (kể cả multipart tự dựng) đều báo số bản app → máy chủ biết máy nào đang chạy bản cũ (30/12/2026).
+        var req = req
+        req.setValue(PhienBanGate.banHienTaiChuoi, forHTTPHeaderField: "X-App-Version")
+        req.setValue(Bundle.main.bundleIdentifier, forHTTPHeaderField: "X-App-Bundle")
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let http = resp as? HTTPURLResponse
@@ -120,6 +124,14 @@ actor APIClient {
         let body: [String: String?] = ["apnsDeviceToken": token, "bundleId": Bundle.main.bundleIdentifier]
         let req = makeRequest("/api/Auth/device-token", method: "PUT", body: jsonBody(body))
         return await executeAction(req)
+    }
+
+    /// Báo bản đang chạy (header do send() gắn) + lấy mức bắt cập nhật. nil = lỗi mạng/máy chủ.
+    func getPhienBan() async -> PhienBanNhanVienDto? {
+        let (data, http) = await send(makeRequest("/api/nhan-vien-app/phien-ban"))
+        guard let data, http?.statusCode == 200,
+              let env = try? JSONDecoder().decode(ApiEnvelope<PhienBanNhanVienDto>.self, from: data), env.isSuccess else { return nil }
+        return env.data
     }
 
     /// nil = tải lỗi (khác [] = thật sự chưa có thông báo nào).

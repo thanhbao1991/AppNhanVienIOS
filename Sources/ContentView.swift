@@ -6,6 +6,8 @@ struct ContentView: View {
     @State private var isLoggedIn = Prefs.isLoggedIn
     @ObservedObject private var thongBao = ThongBaoBadge.shared
     @ObservedObject private var dipLe = DipLe.shared
+    /// Bắt cập nhật (30/12/2026) — bản cũ hơn mức chủ quán đặt thì che hết app.
+    @ObservedObject private var phienBan = PhienBanGate.shared
     @Environment(\.scenePhase) private var scenePhase
     /// Màn chào dịp lễ (chỉ lúc mở app) — xem DipLe.swift, cùng cách AppQuanLyIOS.
     /// Có dịp lưu máy → hiện ngay từ khung hình đầu (không chờ server).
@@ -36,10 +38,18 @@ struct ContentView: View {
             .tint(.brandPrimary)
             // Đổi dịp lễ (màu chủ đạo) → dựng lại toàn bộ để mọi màn ăn màu mới (Color.brandPrimary là static).
             .id(dipLe.phienBan)
+            if isLoggedIn && phienBan.biChan {
+                PhienBanChanView(gate: phienBan)
+                    .zIndex(20)
+            }
             if let theme = manChao {
                 DipLeManChaoView(theme: theme, tieuDe: dipLe.tieuDe, moTa: dipLe.moTa) { manChao = nil }
                     .zIndex(10)
             }
+        }
+        .task { await phienBan.kiem() }
+        .onChange(of: isLoggedIn) { daVao in
+            if daVao { Task { await phienBan.kiem() } }
         }
         .task {
             // Đã có dịp lưu máy thì màn chào đang hiện sẵn — chỉ tải lại ngầm. Chưa có thì chỉ hiện nếu server trả
@@ -50,7 +60,10 @@ struct ContentView: View {
             if !daHienSan, Date().timeIntervalSince(batDau) < 1.0, let t = dipLe.active { manChao = t }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { Task { await dipLe.load() } }
+            if phase == .active {
+                Task { await dipLe.load() }
+                Task { await phienBan.kiem() }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .sessionExpired)) { _ in
             isLoggedIn = false
