@@ -44,6 +44,18 @@ enum HoaDonFormatting {
         }
         return nil
     }
+
+    private static let gioPhut: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
+    /// "2026-12-31T07:05:00" → "07:05" (giờ dưới icon thẻ, như AppQuanLy). Không đọc được → "--:--".
+    static func time(_ iso: String?) -> String {
+        parseIso(iso).map { gioPhut.string(from: $0) } ?? "--:--"
+    }
 }
 
 extension String {

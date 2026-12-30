@@ -30,11 +30,15 @@ struct ShipView: View {
     /// hạn thời gian type-check ("unable to type-check this expression in reasonable time") → mỗi phần type-check riêng.
     private var khung: some View {
         NavigationStack {
-            noiDung
-                // Ngày nằm giữa thanh trên (giữa tài khoản và chuông) — tiết kiệm chỗ (chủ quán 2026-11-08).
-                .toolbar { ToolbarItem(placement: .principal) { DateStepperBar(date: $currentDate) { Task { await load() } } } }
-                .navigationBarTitleDisplayMode(.inline)
-                .staffToolbar(isLoggedIn: $isLoggedIn)
+            VStack(spacing: 0) {
+                ThanhTrenTab(isLoggedIn: $isLoggedIn) {
+                    DateStepperBar(date: $currentDate) { Task { await load() } }
+                }
+                noiDung
+            }
+            .background(Color.appNen)
+            // Thanh trên tự vẽ (ThanhTrenTab) thay thanh hệ thống.
+            .toolbar(.hidden, for: .navigationBar)
         }
         .task { await load() }
         .onChange(of: scenePhase) { phase in
@@ -51,29 +55,30 @@ struct ShipView: View {
         }
     }
 
+    /// 31/12/2026 theo AppQuanLy (tab Đơn): List .plain, mỗi đơn 1 thẻ trắng phủ màu trạng thái.
     private var danhSach: some View {
         List {
             if loadFailed {
-                Section { LoadErrorRow(text: "Chưa tải được danh sách đơn") { Task { await load() } } }
+                LoadErrorRow(text: "Chưa tải được danh sách đơn") { Task { await load() } }
+                    .hangThe()
             }
             if hoaDons.isEmpty && !loadFailed {
-                Section {
-                    EmptyStateView(symbol: "bicycle", title: "Chưa có đơn ship",
-                                   message: "Chưa có đơn ship hôm nay.")
-                }
+                EmptyStateView(symbol: "bicycle", title: "Chưa có đơn ship", message: "Chưa có đơn ship hôm nay.")
+                    .hangThe()
+            } else if !hoaDons.isEmpty {
+                Text("\(hoaDons.count) đơn")
+                    .font(.footnote.bold())
+                    .foregroundColor(.textMuted)
+                    .hangThe()
             }
-            ForEach(Array(hoaDons.enumerated()), id: \.element.id) { index, hd in
-                Section {
-                    ShipOrderRows(hd: hd, busy: busyId == hd.id, disabled: busyId != nil) { action in
-                        if action == .traNo { startTraNo(hd) } else { pending = PendingAction(hd: hd, kind: action) }
-                    }
-                } header: {
-                    if index == 0 { Text("\(hoaDons.count) đơn") }
+            ForEach(hoaDons, id: \.id) { hd in
+                TheDonShip(hd: hd, busy: busyId == hd.id, disabled: busyId != nil) { action in
+                    if action == .traNo { startTraNo(hd) } else { pending = PendingAction(hd: hd, kind: action) }
                 }
+                .hangThe()
             }
         }
-        .listStyle(.insetGrouped)
-        .nenApp()
+        .danhSachThe()
         .refreshable { await load() }
     }
 
@@ -295,88 +300,123 @@ extension ShipperHoaDonDto {
     }
 }
 
-/// Các dòng của 1 đơn trong Section: thông tin khách → liên hệ/nợ → nút thao tác.
-private struct ShipOrderRows: View {
+/// Thẻ 1 đơn — theo thẻ đơn AppQuanLyIOS (HoaDonRowView): cột trái icon trạng thái + giờ giao (rộng cố định để tên các thẻ
+/// thẳng hàng), giữa tên/địa chỉ/SĐT, cột phải tiền + nhãn trạng thái nền đặc; dưới là nợ cũ + nút F1/F4/F12/Trả nợ.
+/// Cả thẻ phủ màu trạng thái (chưa thu = màu thương hiệu).
+private struct TheDonShip: View {
     let hd: ShipperHoaDonDto
     let busy: Bool
     let disabled: Bool
     let onAction: (ShipAction) -> Void
 
+    @ScaledMetric(relativeTo: .subheadline) private var rongCotPhai: CGFloat = 100
+    @ScaledMetric(relativeTo: .caption2) private var rongCotIcon: CGFloat = 44
+
+    /// Còn tiền phải thu → hiện số còn lại (đậm); đã xong → tiền đơn (xám).
+    private var conThu: Bool { hd.status == nil && hd.conLai > 0 }
+
+    private var mau: Color {
+        if let s = hd.status { return s.color }
+        return hd.daThanhToanNoiKhac ? .textMuted : .brandPrimary
+    }
+
+    private var icon: String {
+        if let s = hd.status { return s.symbol }
+        return hd.daThanhToanNoiKhac ? "checkmark" : "bicycle"
+    }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            dauThe
+            if hd.tongNo > 0 { dongNo }
+            if !hd.actions.isEmpty { hangNut }
+        }
+        .padding(12)
+        .background(TheNen(phu: mau.opacity(0.12)))
+    }
+
+    private var dauThe: some View {
         HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(hd.tenHienThi).font(.headline)
-                if let dc = hd.diaChiText, !dc.isEmpty {
-                    Text(dc).font(.subheadline).foregroundColor(.secondary)
-                }
+            VStack(spacing: 4) {
+                IconBadge(symbol: icon, color: mau)
                 if let gio = hd.gioShip {
-                    Label("Giao lúc \(gio)", systemImage: "clock")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Text(gio).font(.caption).foregroundColor(.textMuted)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 6) {
-                // Còn tiền phải thu → số còn lại (đậm); đã xong → tiền đơn (mờ).
-                let conThu = hd.status == nil && hd.conLai > 0
-                MoneyText(value: conThu ? hd.conLai : hd.thanhTien, font: .headline,
-                          color: conThu ? .primary : .secondary)
+            .frame(width: rongCotIcon)
+
+            thongTinKhach
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(alignment: .trailing, spacing: 4) {
+                MoneyText(value: conThu ? hd.conLai : hd.thanhTien, font: .subheadline.bold(),
+                          color: conThu ? .primary : .textMuted)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 if let s = hd.status {
-                    badge(s.label, s.symbol, s.color)
+                    NhanTrangThai(text: s.label, color: s.color)
                 } else if hd.daThanhToanNoiKhac {
-                    badge("Đã thanh toán", "checkmark.circle.fill", .secondary)
+                    NhanTrangThai(text: "Đã thanh toán", color: .textMuted)
                 }
             }
-        }
-        .padding(.vertical, 4)
-
-        if let sdt = hd.soDienThoaiText, !sdt.isEmpty,
-           let url = URL(string: "tel:\(sdt.filter { $0.isNumber || $0 == "+" })") {
-            Link(destination: url) {
-                HStack {
-                    Label(sdt, systemImage: "phone.fill")
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundColor(.secondary.opacity(0.5))
-                }
-            }
-        }
-
-        if hd.tongNo > 0 {
-            HStack {
-                Label("Khách đang nợ", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundColor(.dangerColor)
-                Spacer()
-                MoneyText(value: hd.tongNo, font: .body.weight(.semibold), color: .dangerColor)
-            }
-            .font(.subheadline)
-        }
-
-        let actions = hd.actions
-        if !actions.isEmpty {
-            // 1 dòng: F1 / F4 / F12 (+ Trả nợ nếu có).
-            HStack(spacing: 10) {
-                ForEach(actions, id: \.self) { a in
-                    Button { onAction(a) } label: {
-                        Text(a.nutLabel)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(a.color)
-                    .disabled(disabled)
-                }
-            }
-            .padding(.vertical, 6)
-            .overlay { if busy { ProgressView() } }
+            .frame(width: rongCotPhai, alignment: .trailing)
         }
     }
 
-    private func badge(_ text: String, _ symbol: String, _ color: Color) -> some View {
-        Label(text, systemImage: symbol)
-            .font(.caption.weight(.semibold))
-            .foregroundColor(color)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(color.opacity(0.12), in: Capsule())
+    private var thongTinKhach: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(hd.tenHienThi).font(.subheadline.bold())
+            if let dc = hd.diaChiText, !dc.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Image(systemName: "mappin.and.ellipse").font(.caption2)
+                    Text(dc).font(.footnote)
+                }
+                .foregroundColor(.textMuted)
+            }
+            if let sdt = hd.soDienThoaiText, !sdt.isEmpty,
+               let url = URL(string: "tel:\(sdt.filter { $0.isNumber || $0 == "+" })") {
+                Link(destination: url) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "phone.fill").font(.caption2)
+                        Text(sdt).font(.footnote.weight(.semibold))
+                    }
+                    .foregroundColor(.brandPrimary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var dongNo: some View {
+        HStack {
+            Label("Khách đang nợ", systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote.weight(.semibold))
+            Spacer()
+            MoneyText(value: hd.tongNo, font: .footnote.bold(), color: .dangerColor)
+        }
+        .foregroundColor(.dangerColor)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color.dangerColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    /// 1 hàng: F1 / F4 / F12 (+ Trả nợ nếu có) — nút nền đặc màu thao tác, chữ trắng.
+    private var hangNut: some View {
+        HStack(spacing: 8) {
+            ForEach(hd.actions, id: \.self) { a in
+                Button { onAction(a) } label: {
+                    Text(a.nutLabel)
+                        .font(.subheadline.bold())
+                        .lineLimit(1)
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(a.color))
+                }
+                .buttonStyle(.plain)
+                .disabled(disabled)
+                .opacity(disabled && !busy ? 0.5 : 1)
+            }
+        }
+        .overlay { if busy { ProgressView().tint(.white) } }
     }
 }

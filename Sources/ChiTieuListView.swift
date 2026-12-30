@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Chi tiêu hằng ngày — GET/POST/PUT/DELETE /api/ChiTieuHangNgay. List theo ngày, chia 2 nhóm "Chi
-/// ngày"/"Bill tháng", ô tìm kiếm chuẩn iOS. Chạm 1 dòng để sửa (form có nút Xoá), vuốt trái để xoá —
-/// mọi lần xoá đều qua bước xác nhận.
+/// Chi tiêu hằng ngày — GET/POST/PUT/DELETE /api/ChiTieuHangNgay. Chạm 1 thẻ để sửa (form có nút Xoá), vuốt trái để xoá —
+/// mọi lần xoá đều qua bước xác nhận. 31/12/2026 làm lại theo AppQuanLyIOS ChiTieuListView (chủ quán "xem appquanly mà học
+/// theo"): thanh trên tự vẽ, mỗi khoản 1 thẻ (#ngày xanh lá / #tháng màu thương hiệu), thanh đáy nút + và tổng Ngày/Tháng.
 struct ChiTieuListView: View {
     @Binding var isLoggedIn: Bool
     @State private var currentDate = Date()
@@ -23,45 +23,21 @@ struct ChiTieuListView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
+                ThanhTrenTab(isLoggedIn: $isLoggedIn) {
+                    DateStepperBar(date: $currentDate) { Task { await load() } }
+                }
                 if !hasLoaded {
                     fullScreenLoading()
                 } else {
-                    List {
-                        Section { totalHeader }
-                            .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
-
-                        if filtered.isEmpty {
-                            Section {
-                                EmptyStateView(
-                                    symbol: searchText.isEmpty ? "cart" : "magnifyingglass",
-                                    title: searchText.isEmpty ? "Chưa có chi tiêu" : "Không tìm thấy",
-                                    message: searchText.isEmpty ? "Bấm + để thêm khoản chi trong ngày." : nil
-                                )
-                            }
-                        }
-                        if !chiNgay.isEmpty {
-                            section("Chi ngày", chiNgay)
-                        }
-                        if !billThang.isEmpty {
-                            section("Bill tháng", billThang)
-                        }
-                    }
-                    .listStyle(.insetGrouped)
-                    .nenApp()
-                    .refreshable { await load() }
+                    danhSach
                 }
+                Divider()
+                chanTrang
             }
-            // Ngày nằm giữa thanh trên (giữa tài khoản và chuông) — tiết kiệm chỗ (chủ quán 2026-11-08).
-            .toolbar { ToolbarItem(placement: .principal) { DateStepperBar(date: $currentDate) { Task { await load() } } } }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Tìm nguyên liệu, ghi chú")
-            .navigationBarTitleDisplayMode(.inline)
-            .staffToolbar(isLoggedIn: $isLoggedIn) {
-                Button { showAdd = true } label: {
-                    Image(systemName: "plus.circle.fill").font(.system(size: 22))
-                }
-                .accessibilityLabel("Thêm chi tiêu")
-            }
+            .background(Color.appNen)
+            // Thanh trên tự vẽ (ThanhTrenTab) thay thanh hệ thống.
+            .toolbar(.hidden, for: .navigationBar)
         }
         .task { await load() }
         .sheet(item: $editingItem) { item in
@@ -86,44 +62,57 @@ struct ChiTieuListView: View {
         }
     }
 
-    private var totalHeader: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Tổng chi").font(.subheadline).foregroundColor(.secondary)
-                MoneyText(value: sum(filtered), font: .system(size: 30, weight: .bold, design: .rounded))
+    private var danhSach: some View {
+        List {
+            SearchFieldRow(text: $searchText, placeholder: "Tìm nguyên liệu, ghi chú...")
+                .hangThe()
+            if filtered.isEmpty {
+                EmptyStateView(
+                    symbol: searchText.isEmpty ? "cart" : "magnifyingglass",
+                    title: searchText.isEmpty ? "Chưa có chi tiêu" : "Không tìm thấy",
+                    message: searchText.isEmpty ? "Bấm + ở dưới để thêm khoản chi trong ngày." : nil
+                )
+                .hangThe()
             }
-            HStack(spacing: 16) {
-                legend("Chi ngày", sum(chiNgay), .successColor)
-                legend("Bill tháng", sum(billThang), .brandPrimary)
-            }
-        }
-    }
-
-    private func legend(_ title: String, _ value: Double, _ color: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(title).font(.footnote).foregroundColor(.secondary)
-            MoneyText(value: value, font: .footnote.weight(.semibold))
-        }
-    }
-
-    private func section(_ title: String, _ list: [ChiTieuHangNgayDto]) -> some View {
-        Section {
-            ForEach(list) { item in
+            ForEach(filtered) { item in
                 Button { editingItem = item } label: { ChiTieuRow(item: item) }
+                    .buttonStyle(.plain)
+                    .hangThe()
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) { deletingItem = item } label: {
                             Label("Xoá", systemImage: "trash")
                         }
                     }
             }
-        } header: {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(HoaDonFormatting.money(sum(list))).monospacedDigit()
-            }
         }
+        .danhSachThe()
+        .refreshable { await load() }
+    }
+
+    /// Thanh đáy như AppQuanLy: nút + bên trái, tổng Ngày (xanh lá) / Tháng (màu thương hiệu) + tổng cộng bên phải.
+    private var chanTrang: some View {
+        HStack(spacing: 12) {
+            Button { showAdd = true } label: {
+                Image(systemName: "plus").font(.system(size: 26, weight: .semibold))
+            }
+            .foregroundColor(.brandPrimary)
+            .accessibilityLabel("Thêm chi tiêu")
+
+            VStack(alignment: .trailing, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text("Ngày: \(HoaDonFormatting.money(sum(chiNgay)))")
+                        .font(.caption2).foregroundColor(.successColor)
+                    Text("Tháng: \(HoaDonFormatting.money(sum(billThang)))")
+                        .font(.caption2).foregroundColor(.brandPrimary)
+                }
+                MoneyText(value: sum(filtered), font: .headline)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .frame(minHeight: FooterBarMetrics.minHeight)
+        .background(Color.white)
     }
 
     private func load() async {
@@ -141,25 +130,46 @@ struct ChiTieuListView: View {
     }
 }
 
+/// Thẻ 1 khoản chi — Y HỆT ChiTieuRowView AppQuanLy: cột trái icon tròn + giờ nhập (rộng cố định cho tên thẳng hàng), giữa tên +
+/// ghi chú + đơn giá × số lượng, phải thành tiền + nhãn #ngày/#tháng; cả thẻ phủ màu loại.
 private struct ChiTieuRow: View {
     let item: ChiTieuHangNgayDto
+    @ScaledMetric(relativeTo: .caption) private var rongCotIcon: CGFloat = 44
+
+    private var mau: Color { item.billThang ? .brandPrimary : .successColor }
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.ten).font(.body).foregroundColor(.primary)
-                Text(subtitle).font(.footnote).foregroundColor(.secondary).lineLimit(1)
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 4) {
+                IconBadge(symbol: item.billThang ? "calendar" : "doc.text.fill", color: mau)
+                Text(HoaDonFormatting.time(item.ngayGio))
+                    .font(.caption).foregroundColor(.textMuted)
+                    .lineLimit(1).minimumScaleFactor(0.7)
             }
-            Spacer()
-            MoneyText(value: item.thanhTien, font: .body.weight(.semibold))
-        }
-        .padding(.vertical, 2)
-    }
+            .frame(width: rongCotIcon)
 
-    private var subtitle: String {
-        var s = "\(item.soLuong.formatted()) × \(HoaDonFormatting.money(item.donGia))"
-        if let ghiChu = item.ghiChu, !ghiChu.isEmpty { s += " · \(ghiChu)" }
-        return s
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.ten).font(.subheadline.bold()).foregroundColor(.primary)
+                if let ghiChu = item.ghiChu, !ghiChu.isEmpty {
+                    Text(ghiChu).font(.footnote).foregroundColor(.textMuted).lineLimit(2)
+                }
+                Text("\(HoaDonFormatting.money(item.donGia)) × \(item.soLuong.formatted())")
+                    .font(.footnote).foregroundColor(.textMuted)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 4) {
+                MoneyText(value: item.thanhTien, font: .subheadline.bold())
+                Text(item.billThang ? "#tháng" : "#ngày")
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(mau.opacity(0.15))
+                    .foregroundColor(mau)
+                    .clipShape(Capsule())
+            }
+        }
+        .padding(12)
+        .background(TheNen(phu: mau.opacity(0.14)))
+        .contentShape(Rectangle())
     }
 }
 

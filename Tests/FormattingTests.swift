@@ -14,6 +14,14 @@ final class FormattingTests: XCTestCase {
         XCTAssertTrue("Trà Xanh".matchesSearch(""))
     }
 
+    /// Giờ dưới icon thẻ (31/12/2026): có/không phần nghìn giây đều đọc được; rỗng/sai → "--:--".
+    func testTimeGioPhut() {
+        XCTAssertEqual(HoaDonFormatting.time("2026-12-31T07:05:00"), "07:05")
+        XCTAssertEqual(HoaDonFormatting.time("2026-12-31T21:30:15.123"), "21:30")
+        XCTAssertEqual(HoaDonFormatting.time(nil), "--:--")
+        XCTAssertEqual(HoaDonFormatting.time("abc"), "--:--")
+    }
+
     func testAnyMatchesSearchBoQuaNil() {
         XCTAssertTrue(anyMatchesSearch("cat", "Đường cát", nil))
         XCTAssertFalse(anyMatchesSearch("sữa", "Đường cát", nil))

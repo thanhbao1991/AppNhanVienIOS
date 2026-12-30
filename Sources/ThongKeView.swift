@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// Thống kê theo NGÀY — cùng 7 endpoint /api/ThongKe và cùng số liệu với Desktop. Bản nhân viên chỉ
-/// XEM: phần đầu là 3 số chính (Doanh thu, Thanh toán, Kiểm tiền), bên dưới mỗi mục là 1 dòng kiểu
-/// Cài đặt, chạm để mở rộng danh sách chi tiết ngay tại chỗ.
+/// XEM: thẻ đầu là 3 số chính (Doanh thu, Thanh toán, Kiểm tiền, Chi tiêu), bên dưới mỗi mục là 1 thẻ chạm mở rộng tại chỗ.
+/// 31/12/2026 làm lại theo AppQuanLyIOS ThongKeView (chủ quán "xem appquanly mà học theo"): thanh trên tự vẽ, ScrollView thẻ
+/// StatCard thay List kiểu Cài đặt.
 struct ThongKeView: View {
     @Binding var isLoggedIn: Bool
     @State private var currentDate = Date()
@@ -29,58 +30,67 @@ struct ThongKeView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
+                ThanhTrenTab(isLoggedIn: $isLoggedIn) {
+                    DateStepperBar(date: $currentDate) { Task { await load() } }
+                }
                 if !hasLoaded {
                     fullScreenLoading()
                 } else {
-                    List {
-                        if loadFailed {
-                            Section { LoadErrorRow(text: "Chưa tải được một số mục") { Task { await load() } } }
+                    ScrollView {
+                        VStack(spacing: 10) {
+                            if loadFailed {
+                                LoadErrorRow(text: "Chưa tải được một số mục") { Task { await load() } }
+                            }
+                            hero
+                            detailRows
                         }
-                        Section { hero }
-                            .listRowInsets(EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
-                        Section("Chi tiết") { detailRows }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
                     }
-                    .listStyle(.insetGrouped)
-                    .nenApp()
+                    .background(Color.appNen)
                     .refreshable { await load() }
                 }
             }
-            // Ngày nằm giữa thanh trên (giữa tài khoản và chuông) — tiết kiệm chỗ (chủ quán 2026-11-08).
-            .toolbar { ToolbarItem(placement: .principal) { DateStepperBar(date: $currentDate) { Task { await load() } } } }
-            .navigationBarTitleDisplayMode(.inline)
-            .staffToolbar(isLoggedIn: $isLoggedIn)
+            .background(Color.appNen)
+            // Thanh trên tự vẽ (ThanhTrenTab) thay thanh hệ thống.
+            .toolbar(.hidden, for: .navigationBar)
         }
         .task { await load() }
     }
 
+    /// Thẻ tổng quan đầu tab — số doanh thu lớn + 3 số phụ, kiểu TongQuanDoanhThuCard AppQuanLy.
     private var hero: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Doanh thu").font(.subheadline).foregroundColor(.secondary)
-                MoneyText(value: doanhThu?.tongDoanhThu ?? 0, font: .system(size: 34, weight: .bold, design: .rounded))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                IconBadge(symbol: "chart.line.uptrend.xyaxis", color: .thongKeGreen, size: 30)
+                Text("Doanh thu").font(.subheadline.weight(.semibold))
             }
+            MoneyText(value: doanhThu?.tongDoanhThu ?? 0, font: .system(size: 32, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             Divider()
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 8) {
                 heroMetric("Thanh toán", (thanhToan?.tongTienMat ?? 0) + (thanhToan?.tongChuyenKhoan ?? 0), .thongKeBlue)
-                Spacer()
                 heroMetric("Kiểm tiền", kiemTien, .successColor)
-                Spacer()
                 heroMetric("Chi tiêu", chiTieu.map { $0.chiTieuNgay + $0.chiTieuThang }, .thongKeRed)
             }
         }
+        .padding(14)
+        .background(TheNen())
     }
 
     private func heroMetric(_ title: String, _ value: Double?, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundColor(.secondary)
+            Text(title).font(.caption).foregroundColor(.textMuted)
             Text(value.map(HoaDonFormatting.money) ?? "—")
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline.bold())
                 .foregroundColor(color)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // Thứ tự Y HỆT WrapPanel Desktop: Thanh toán, Doanh thu, Công nợ, Khách trả nợ, Chi tiêu,
@@ -88,7 +98,7 @@ struct ThongKeView: View {
     @ViewBuilder
     private var detailRows: some View {
         if let thanhToan {
-            StatDisclosure(symbol: "creditcard.fill", title: "Thanh toán", value: thanhToan.tongTienMat + thanhToan.tongChuyenKhoan, color: .thongKeBlue) {
+            StatCard(icon: "creditcard.fill", title: "Thanh toán", value: thanhToan.tongTienMat + thanhToan.tongChuyenKhoan, color: .thongKeBlue) {
                 ForEach(thanhToan.danhSachTienMat) { AmountRow(label: $0.ten, value: $0.soTien) }
                 if thanhToan.tongChuyenKhoan > 0 {
                     AmountRow(label: "Chuyển khoản", value: thanhToan.tongChuyenKhoan)
@@ -99,47 +109,47 @@ struct ThongKeView: View {
                     AmountRow(label: "Nạp Xu", value: napXu)
                 }
                 if let xu = thanhToan.tongViXu, xu > 0 {
-                    AmountRow(label: "Xu (ví khách)", value: xu, color: .secondary)
+                    AmountRow(label: "Xu (ví khách)", value: xu, color: .textMuted)
                 }
                 if let kiemTien {
-                    AmountRow(label: "Kiểm tiền", value: kiemTien, color: .thongKeBlue, bold: true)
+                    SubTotalRow(label: "Kiểm tiền", value: kiemTien, color: .thongKeBlue)
                 }
             }
         }
         if let doanhThu {
-            StatDisclosure(symbol: "chart.line.uptrend.xyaxis", title: "Doanh thu", value: doanhThu.tongDoanhThu, color: .thongKeGreen) {
+            StatCard(icon: "chart.line.uptrend.xyaxis", title: "Doanh thu", value: doanhThu.tongDoanhThu, color: .thongKeGreen) {
                 ForEach(doanhThu.danhSach) { AmountRow(label: $0.ten, value: $0.doanhThu) }
             }
         }
         if let congNo {
-            StatDisclosure(symbol: "exclamationmark.circle.fill", title: "Công nợ", value: congNo.tongCongNoNgay, color: .thongKeBrown) {
+            StatCard(icon: "exclamationmark.circle.fill", title: "Công nợ", value: congNo.tongCongNoNgay, color: .thongKeBrown) {
                 ForEach(congNo.danhSachCongNoNgay) { AmountRow(label: $0.tenKhachHang, value: $0.soTienNo) }
             }
         }
         if let traNo {
-            StatDisclosure(symbol: "checkmark.circle.fill", title: "Khách trả nợ", value: traNo.tongTraNoTaiQuan + traNo.tongTraNoShipper, color: .thongKePurple) {
-                AmountRow(label: "Tại quán", value: traNo.tongTraNoTaiQuan, bold: true)
+            StatCard(icon: "checkmark.circle.fill", title: "Khách trả nợ", value: traNo.tongTraNoTaiQuan + traNo.tongTraNoShipper, color: .thongKePurple) {
+                SubTotalRow(label: "Tại quán", value: traNo.tongTraNoTaiQuan)
                 ForEach(traNo.traNoTaiQuan) { AmountRow(label: $0.tenKhachHang, value: $0.soTien) }
-                AmountRow(label: "Shipper", value: traNo.tongTraNoShipper, bold: true)
+                SubTotalRow(label: "Shipper", value: traNo.tongTraNoShipper)
                 ForEach(traNo.traNoShipper) { AmountRow(label: $0.tenKhachHang, value: $0.soTien) }
             }
         }
         if let chiTieu {
-            StatDisclosure(symbol: "cart.fill", title: "Chi tiêu", value: chiTieu.chiTieuNgay + chiTieu.chiTieuThang, color: .thongKeRed) {
-                AmountRow(label: "Chi ngày", value: chiTieu.chiTieuNgay, bold: true)
+            StatCard(icon: "cart.fill", title: "Chi tiêu", value: chiTieu.chiTieuNgay + chiTieu.chiTieuThang, color: .thongKeRed) {
+                SubTotalRow(label: "Chi ngày", value: chiTieu.chiTieuNgay)
                 ForEach(chiTieu.danhSachChiTieuNgay) { AmountRow(label: $0.ten, value: $0.soTien) }
                 // "Tháng" ở đây = dòng đánh dấu Bill tháng của NGÀY này, không phải cả tháng.
-                AmountRow(label: "Bill tháng", value: chiTieu.chiTieuThang, bold: true)
+                SubTotalRow(label: "Bill tháng", value: chiTieu.chiTieuThang)
                 ForEach(chiTieu.danhSachChiTieuThang) { AmountRow(label: $0.ten, value: $0.soTien) }
             }
         }
         if let chuaThanhToan {
-            StatDisclosure(symbol: "clock.fill", title: "Chưa thanh toán", value: chuaThanhToan.tongChuaThanhToan, color: .thongKeTeal) {
+            StatCard(icon: "clock.fill", title: "Chưa thanh toán", value: chuaThanhToan.tongChuaThanhToan, color: .thongKeTeal) {
                 ForEach(chuaThanhToan.danhSach) { AmountRow(label: $0.tenKhachHang, value: $0.soTien) }
             }
         }
         if let tongNo {
-            StatDisclosure(symbol: "tray.full.fill", title: "Tổng nợ", value: tongNo.tongConLai, color: .thongKeOrange) {
+            StatCard(icon: "tray.full.fill", title: "Tổng nợ", value: tongNo.tongConLai, color: .thongKeOrange) {
                 ForEach(tongNo.danhSach) { AmountRow(label: $0.tenKhachHang, value: $0.tongConLai) }
             }
         }
@@ -184,29 +194,6 @@ struct ThongKeView: View {
             || r.5 == nil || r.6 == nil
         loadedKey = key
         hasLoaded = true
-    }
-}
-
-/// Dòng kiểu Cài đặt (icon màu + tên + số tiền), chạm để mở danh sách chi tiết ngay bên dưới.
-private struct StatDisclosure<Content: View>: View {
-    let symbol: String
-    let title: String
-    let value: Double
-    let color: Color
-    @ViewBuilder let content: Content
-    @State private var expanded = false
-
-    var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
-            content
-        } label: {
-            HStack(spacing: 12) {
-                IconBadge(symbol: symbol, color: color)
-                Text(title).foregroundColor(.primary)
-                Spacer()
-                MoneyText(value: value, font: .body.weight(.semibold), color: color)
-            }
-        }
     }
 }
 

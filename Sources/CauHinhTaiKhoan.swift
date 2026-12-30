@@ -13,7 +13,7 @@ struct CauHinhNhanVienDto: Codable, Hashable {
     let anTab: [String]?
 }
 
-enum TabNhanVien: String {
+enum TabNhanVien: String, CaseIterable {
     case thongKe = "ThongKe", ship = "Ship", chiTieu = "ChiTieu", luong = "Luong"
 }
 

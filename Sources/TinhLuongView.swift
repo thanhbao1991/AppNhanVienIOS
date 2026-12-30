@@ -37,55 +37,26 @@ struct TinhLuongView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
+                ThanhTrenTab(isLoggedIn: $isLoggedIn) {
+                    MonthStepperBar(date: $currentDate) { Task { await load() } }
+                }
                 if !hasLoaded {
                     fullScreenLoading()
                 } else {
-                    Form {
-                        Section {
-                            HStack {
-                                Text("Lương hiện tại")
-                                TextField("10.000.000", text: $luongHienTaiText)
-                                    .keyboardType(.numberPad)
-                                    .multilineTextAlignment(.trailing)
-                                    .font(.body.weight(.semibold))
-                                    .monospacedDigit()
-                                    .focused($luongFocused)
-                                    .onChange(of: luongHienTaiText) { newValue in
-                                        let formatted = Self.formatThousands(newValue)
-                                        if formatted != newValue { luongHienTaiText = formatted }
-                                    }
-                                Text("đ").foregroundColor(.secondary)
-                            }
-                            if luong?.ghiChuDuThang != nil {
-                                Button { showNgayNghi = true } label: {
-                                    dongBam("Thưởng chuyên cần", luong?.thuongDuThang ?? 0, .successColor)
-                                }
-                            }
-                            Button { showUngDetail = true } label: {
-                                dongBam("Đã ứng", luong?.chiUng ?? 0, .dangerColor)
-                            }
-                            HStack {
-                                Text("Còn nhận").font(.headline)
-                                Spacer()
-                                if let ketQua {
-                                    MoneyText(value: ketQua, font: .system(size: 26, weight: .bold, design: .rounded),
-                                              color: ketQua >= 0 ? .successColor : .dangerColor)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.7)
-                                }
-                            }
-                            .padding(.vertical, 6)
-                        }
+                    ScrollView {
+                        theLuong
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
                     }
-                    .nenApp()
+                    .background(Color.appNen)
                     .scrollDismissesKeyboard(.interactively)
+                    .refreshable { await load() }
                 }
             }
-            // Ngày nằm giữa thanh trên (giữa tài khoản và chuông) — tiết kiệm chỗ (chủ quán 2026-11-08).
-            .toolbar { ToolbarItem(placement: .principal) { MonthStepperBar(date: $currentDate) { Task { await load() } } } }
-            .navigationBarTitleDisplayMode(.inline)
-            .staffToolbar(isLoggedIn: $isLoggedIn)
+            .background(Color.appNen)
+            // Thanh trên tự vẽ (ThanhTrenTab) thay thanh hệ thống; chỉ giữ nút "Xong" trên bàn phím.
+            .toolbar(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -103,16 +74,75 @@ struct TinhLuongView: View {
         }
     }
 
-    /// Dòng chạm được: chữ bên trái, số tiền + mũi tên bên phải.
-    private func dongBam(_ ten: String, _ tien: Double, _ mau: Color) -> some View {
-        HStack {
-            Text(ten).foregroundColor(.primary)
-            Spacer()
-            MoneyText(value: tien, color: mau)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundColor(.secondary.opacity(0.5))
+    /// 1 thẻ trắng (chủ quán 30/12/2026: chỉ 1 card, Còn nhận dưới cùng, không chữ giải thích) — 31/12/2026 theo kiểu thẻ
+    /// AppQuanLy: mỗi dòng icon tròn đặc (lương / + thưởng / − ứng) + chữ đậm vừa + số tiền.
+    private var theLuong: some View {
+        VStack(spacing: 0) {
+            dongLuong
+            Divider().padding(.leading, 56)
+            if luong?.ghiChuDuThang != nil {
+                Button { showNgayNghi = true } label: {
+                    dongBam("plus", "Thưởng chuyên cần", luong?.thuongDuThang ?? 0, .successColor)
+                }
+                .buttonStyle(.plain)
+                Divider().padding(.leading, 56)
+            }
+            Button { showUngDetail = true } label: {
+                dongBam("minus", "Đã ứng", luong?.chiUng ?? 0, .dangerColor)
+            }
+            .buttonStyle(.plain)
+            Divider()
+            dongConNhan
         }
+        .background(TheNen())
+    }
+
+    private var dongLuong: some View {
+        HStack(spacing: 12) {
+            IconBadge(symbol: "banknote", color: .brandPrimary, size: 32)
+            Text("Lương hiện tại").font(.subheadline.weight(.medium))
+            TextField("10.000.000", text: $luongHienTaiText)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .font(.subheadline.bold())
+                .monospacedDigit()
+                .focused($luongFocused)
+                .onChange(of: luongHienTaiText) { newValue in
+                    let formatted = Self.formatThousands(newValue)
+                    if formatted != newValue { luongHienTaiText = formatted }
+                }
+            Text("đ").font(.subheadline).foregroundColor(.textMuted)
+        }
+        .padding(12)
+    }
+
+    /// Dòng chạm được: icon tròn + chữ bên trái, số tiền + mũi tên bên phải.
+    private func dongBam(_ icon: String, _ ten: String, _ tien: Double, _ mau: Color) -> some View {
+        HStack(spacing: 12) {
+            IconBadge(symbol: icon, color: mau, size: 32)
+            Text(ten).font(.subheadline.weight(.medium)).foregroundColor(.primary)
+            Spacer()
+            MoneyText(value: tien, font: .subheadline.bold(), color: mau)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.textMuted.opacity(0.6))
+        }
+        .padding(12)
+        .contentShape(Rectangle())
+    }
+
+    private var dongConNhan: some View {
+        HStack {
+            Text("Còn nhận").font(.headline)
+            Spacer()
+            if let ketQua {
+                MoneyText(value: ketQua, font: .system(size: 26, weight: .bold, design: .rounded),
+                          color: ketQua >= 0 ? .successColor : .dangerColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        .padding(14)
     }
 
     private func load() async {
@@ -146,19 +176,28 @@ private struct NgayNghiSheet: View {
             List {
                 if ngayNghi == nil {
                     // Máy chủ chưa gửi danh sách ngày (bản cũ) — chỉ có câu tóm tắt.
-                    Text(ghiChu ?? "")
+                    Text(ghiChu ?? "").font(.subheadline).hangThe()
                 } else if ngays.isEmpty {
-                    EmptyStateView(symbol: "checkmark.seal", title: "Chưa nghỉ ngày nào")
+                    EmptyStateView(symbol: "checkmark.seal", title: "Chưa nghỉ ngày nào").hangThe()
                 } else {
-                    Section("\(ngays.count) ngày") {
-                        ForEach(ngays, id: \.self) { d in
+                    Text("\(ngays.count) ngày nghỉ")
+                        .font(.footnote.bold())
+                        .foregroundColor(.textMuted)
+                        .hangThe()
+                    ForEach(ngays, id: \.self) { d in
+                        HStack(spacing: 12) {
+                            IconBadge(symbol: "moon.zzz.fill", color: .orange, size: 32)
                             Text(DateNavFormat.weekdayTitle.string(from: d).capitalizedFirst)
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
                         }
+                        .padding(12)
+                        .background(TheNen(phu: Color.orange.opacity(0.08)))
+                        .hangThe()
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            .nenApp()
+            .danhSachThe()
             .navigationTitle("Ngày nghỉ tháng \(thang)")
             .navigationBarTitleDisplayMode(.inline)
             .thanhTrenThuongHieu()
