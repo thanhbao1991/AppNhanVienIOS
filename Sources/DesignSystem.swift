@@ -193,28 +193,71 @@ struct DateStepperBar: View {
     private var cal: Calendar { Calendar.current }
 
     var body: some View {
-        HStack(spacing: 2) {
-            nut("Hôm qua", chon: cal.isDateInYesterday(date)) {
-                cal.date(byAdding: .day, value: -1, to: Date()) ?? Date()
-            }
-            nut("Hôm nay", chon: cal.isDateInToday(date)) { Date() }
-        }
-        .padding(3)
-        .background(Color.white.opacity(0.18), in: Capsule())
+        HaiNutKy(
+            truoc: ("Hôm qua", cal.isDateInYesterday(date)),
+            nay: ("Hôm nay", cal.isDateInToday(date)),
+            chonTruoc: { chon(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date()) },
+            chonNay: { chon(Date()) }
+        )
         .onAppear {
             // Ngày cũ còn giữ từ trước (vd mở app qua đêm) → về hôm nay.
-            if !cal.isDateInToday(date) && !cal.isDateInYesterday(date) {
-                date = Date()
-                onChange()
-            }
+            if !cal.isDateInToday(date) && !cal.isDateInYesterday(date) { chon(Date()) }
         }
     }
 
-    private func nut(_ text: String, chon: Bool, ngay: @escaping () -> Date) -> some View {
+    private func chon(_ d: Date) {
+        date = d
+        onChange()
+    }
+}
+
+/// Như DateStepperBar nhưng theo tháng: "Tháng trước" | "Tháng này" (chủ quán 30/12/2026: bỏ bánh xe chọn tháng/năm).
+struct MonthStepperBar: View {
+    @Binding var date: Date
+    var onChange: () -> Void
+
+    private var cal: Calendar { Calendar.current }
+    private var thangTruoc: Date { cal.date(byAdding: .month, value: -1, to: Date()) ?? Date() }
+    private var laThangNay: Bool { cal.isDate(date, equalTo: Date(), toGranularity: .month) }
+    private var laThangTruoc: Bool { cal.isDate(date, equalTo: thangTruoc, toGranularity: .month) }
+
+    var body: some View {
+        HaiNutKy(
+            truoc: ("Tháng trước", laThangTruoc),
+            nay: ("Tháng này", laThangNay),
+            chonTruoc: { chon(thangTruoc) },
+            chonNay: { chon(Date()) }
+        )
+        .onAppear {
+            if !laThangNay && !laThangTruoc { chon(Date()) }
+        }
+    }
+
+    private func chon(_ d: Date) {
+        date = d
+        onChange()
+    }
+}
+
+/// 2 nút liền trong viên trắng mờ giữa thanh trên; nút đang chọn nền trắng chữ màu thương hiệu.
+private struct HaiNutKy: View {
+    let truoc: (String, Bool)
+    let nay: (String, Bool)
+    let chonTruoc: () -> Void
+    let chonNay: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            nut(truoc.0, chon: truoc.1, action: chonTruoc)
+            nut(nay.0, chon: nay.1, action: chonNay)
+        }
+        .padding(3)
+        .background(Color.white.opacity(0.18), in: Capsule())
+    }
+
+    private func nut(_ text: String, chon: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            guard !chon else { return }
-            date = ngay()
-            onChange()
+            if !chon { action() }
         } label: {
             Text(text)
                 .font(.subheadline.weight(.semibold))
@@ -226,77 +269,6 @@ struct DateStepperBar: View {
         }
         .buttonStyle(.plain)
         .animation(.easeInOut(duration: 0.15), value: chon)
-    }
-}
-
-/// Như DateStepperBar nhưng theo tháng.
-struct MonthStepperBar: View {
-    @Binding var date: Date
-    var onChange: () -> Void
-    @State private var showPicker = false
-
-    private var isThisMonth: Bool { Calendar.current.isDate(date, equalTo: Date(), toGranularity: .month) }
-
-    var body: some View {
-        StepperBarLayout(
-            title: "Tháng " + DateNavFormat.monthTitle.string(from: date),
-            showReset: !isThisMonth,
-            resetTitle: "Tháng này",
-            onPrev: { shift(-1) },
-            onNext: { shift(1) },
-            onTitle: { showPicker = true },
-            onReset: { date = Date(); onChange() }
-        )
-        .sheet(isPresented: $showPicker) {
-            MonthYearPickerSheet(date: $date) {
-                showPicker = false
-                onChange()
-            }
-            .presentationDetents([.height(280)])
-        }
-    }
-
-    private func shift(_ months: Int) {
-        guard let d = Calendar.current.date(byAdding: .month, value: months, to: date) else { return }
-        date = d
-        onChange()
-    }
-}
-
-/// Ô ngày/tháng gọn đặt GIỮA thanh trên (ToolbarItem .principal) — đã bỏ 2 nút ‹ › (chủ quán 2026-11-08: "điều hướng
-/// quá tốn không gian"). Chạm vào để mở lịch; đang xem ngày khác thì có nút quay về hôm nay.
-private struct StepperBarLayout: View {
-    let title: String
-    let showReset: Bool
-    let resetTitle: String
-    let onPrev: () -> Void
-    let onNext: () -> Void
-    let onTitle: () -> Void
-    let onReset: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Button(action: onTitle) {
-                HStack(spacing: 5) {
-                    Image(systemName: "calendar").font(.footnote)
-                    Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                // Viên trắng mờ trên thanh gradient (09/11/2026, theo style app khách).
-                .foregroundColor(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.18), in: Capsule())
-            }
-            .buttonStyle(.plain)
-            if showReset {
-                Button(action: onReset) {
-                    Image(systemName: "arrow.uturn.backward.circle.fill").font(.title3).foregroundColor(.white)
-                }
-                .accessibilityLabel(resetTitle)
-                .transition(.opacity)
-            }
-        }
-        .animation(.easeInOut(duration: 0.15), value: showReset)
     }
 }
 
