@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Tab Ship — bản rút gọn của AppShipperAndroid (MainActivity + HoaDonAdapter), cùng API /api/shipper/*
 /// nhưng lọc đơn ESC cho shipper "Nhã" (Android là Khánh): đơn Ship + đơn AppDatHang giao tận nơi (bỏ đơn nhận tại quán).
-/// Giữ: tổng Tiền mặt/CK/Trả nợ trong ngày, danh sách đơn, 4 thao tác Tiền mặt/Chuyển khoản/Ghi nợ
+/// Giữ: danh sách đơn (bỏ ô tổng Tiền mặt/CK/Trả nợ trên cùng — chủ quán 30/12/2026), 4 thao tác Tiền mặt/Chuyển khoản/Ghi nợ
 /// (= F1/F4/F12 Desktop)/Trả nợ. Bỏ: nút Tí nữa CK, dải chip theo nhóm, đọc TTS, dịch vụ nền SignalR, popup — tải lại khi mở tab,
 /// kéo xuống hoặc quay lại app.
 struct ShipView: View {
@@ -57,7 +57,6 @@ struct ShipView: View {
             if loadFailed {
                 Section { LoadErrorRow(text: "Chưa tải được danh sách đơn") { Task { await load() } } }
             }
-            Section { summaryRow }
             if hoaDons.isEmpty && !loadFailed {
                 Section {
                     EmptyStateView(symbol: "bicycle", title: "Chưa có đơn ship",
@@ -118,32 +117,6 @@ struct ShipView: View {
         return v.alert(alertMessage ?? "", isPresented: dangMo) {
             Button("OK", role: .cancel) {}
         }
-    }
-
-    /// Tự cộng từ danh sách đơn của Nhã — KHÔNG dùng /api/shipper/summary vì API đó gộp mọi khoản thu
-    /// ghi chú "Shipper" (lẫn cả của Khánh qua AppShipperAndroid).
-    private var summaryRow: some View {
-        let tienMat = hoaDons.filter { $0.status == .tienMat }.reduce(0) { $0 + $1.thanhTien }
-        let ck = hoaDons.filter { $0.status == .chuyenKhoan }.reduce(0) { $0 + $1.thanhTien }
-        let traNo = hoaDons.reduce(0) { $0 + $1.traNoDaThu }
-        return HStack(spacing: 0) {
-            summaryCell("Tiền mặt", tienMat, .successColor)
-            Divider().frame(height: 32)
-            summaryCell("Chuyển khoản", ck, .thongKeBlue)
-            Divider().frame(height: 32)
-            summaryCell("Trả nợ", traNo, .thongKePurple)
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func summaryCell(_ title: String, _ value: Double, _ color: Color) -> some View {
-        VStack(spacing: 3) {
-            Text(title).font(.caption).foregroundColor(.secondary)
-            MoneyText(value: value, font: .subheadline.weight(.semibold), color: color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func load() async {
