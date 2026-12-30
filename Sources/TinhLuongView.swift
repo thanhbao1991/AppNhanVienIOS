@@ -1,27 +1,30 @@
 import SwiftUI
 
-/// Tính lương Nhã — không lưu gì lên server, chỉ đọc chi ứng của Nhã trong tháng
+/// Tính lương NGƯỜI ĐANG ĐĂNG NHẬP (CauHinhTaiKhoan — admin không đi giao thì Nhã, 30/12/2026) — không lưu gì lên server,
+/// chỉ đọc chi ứng của người đó trong tháng
 /// (GET /api/ThongKe/luong-shipper-thang). Lương hiện tại là ô nhập tại chỗ để thử nhiều kịch bản.
 /// Công thức: Còn nhận = Lương hiện tại + Thưởng chuyên cần − Ứng. Chủ quán 30/12/2026: chỉ 1 card, "Còn nhận" là dòng tổng
 /// ở dưới cùng, không chữ giải thích; chạm Thưởng chuyên cần xem ngày nghỉ.
 struct TinhLuongView: View {
     @Binding var isLoggedIn: Bool
-    private let shipperTen = "Nhã"
+    private let shipperTen = CauHinhTaiKhoan.tenShip
 
     @State private var currentDate = Date()
     @State private var luong: LuongShipperDto?
     @State private var chiTieuMonthItems: [ChiTieuHangNgayDto] = []
     @State private var hasLoaded = false
-    @State private var luongHienTaiText = Self.formatThousands("10000000")
+    /// Điền sẵn theo máy chủ (Hân 7tr, còn lại 10tr) — vẫn sửa tại chỗ được để thử, không lưu.
+    @State private var luongHienTaiText = Self.formatThousands(String(Int(CauHinhTaiKhoan.luongMacDinh)))
     @State private var showUngDetail = false
     @State private var showNgayNghi = false
     @FocusState private var luongFocused: Bool
 
-    /// NguyenLieuId cố định "Ứng (Nhã)" như backend (ThongKeService.UngNguyenLieuId) — KHÔNG lọc theo Ten.
-    private static let ungNguyenLieuId = "7995B334-44D1-4768-89C7-280E6B0413AE"
+    /// Mục "Ứng (Tên)" của người này (TaiKhoans.UngNguyenLieuId, máy chủ gửi) — KHÔNG lọc theo Ten. nil = không có mục ứng.
+    private let ungNguyenLieuId = CauHinhTaiKhoan.ungNguyenLieuId
 
     private var ungItems: [ChiTieuHangNgayDto] {
-        chiTieuMonthItems.filter { $0.nguyenLieuId.caseInsensitiveCompare(Self.ungNguyenLieuId) == .orderedSame }
+        guard let ungNguyenLieuId else { return [] }
+        return chiTieuMonthItems.filter { $0.nguyenLieuId.caseInsensitiveCompare(ungNguyenLieuId) == .orderedSame }
     }
 
     private var luongHienTai: Double { Double(luongHienTaiText.filter(\.isNumber)) ?? 0 }

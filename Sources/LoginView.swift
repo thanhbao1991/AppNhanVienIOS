@@ -142,6 +142,7 @@ struct LoginView: View {
                 return
             }
             Prefs.lastTaiKhoan = taiKhoan
+            CauHinhTaiKhoan.shared.xoa() // người khác có thể vừa dùng máy này — tab/lương phải theo người mới
             Prefs.saveSession(token: token, refreshToken: resp.refreshToken, displayName: resp.tenHienThi)
             isLoggedIn = true
         case .rejected(let message):

@@ -1,13 +1,12 @@
 import SwiftUI
 
 /// Tab Ship — bản rút gọn của AppShipperAndroid (MainActivity + HoaDonAdapter), cùng API /api/shipper/*
-/// nhưng lọc đơn ESC cho shipper "Nhã" (Android là Khánh): đơn Ship + đơn AppDatHang giao tận nơi (bỏ đơn nhận tại quán).
+/// nhưng lọc đơn ESC cho NGƯỜI ĐANG ĐĂNG NHẬP (CauHinhTaiKhoan.tenShip — admin không đi giao thì Nhã; Android là Khánh):
+/// đơn Ship + đơn AppDatHang giao tận nơi (bỏ đơn nhận tại quán).
 /// Giữ: danh sách đơn (bỏ ô tổng Tiền mặt/CK/Trả nợ trên cùng — chủ quán 30/12/2026), 4 thao tác Tiền mặt/Chuyển khoản/Ghi nợ
 /// (= F1/F4/F12 Desktop)/Trả nợ. Bỏ: nút Tí nữa CK, dải chip theo nhóm, đọc TTS, dịch vụ nền SignalR, popup — tải lại khi mở tab,
 /// kéo xuống hoặc quay lại app.
 struct ShipView: View {
-    static let shipper = "Nhã"
-
     @Binding var isLoggedIn: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var currentDate = Date()
@@ -123,10 +122,10 @@ struct ShipView: View {
         loadGeneration += 1
         let generation = loadGeneration
         let ymd = DateNavFormat.queryDate.string(from: currentDate)
-        let list = await APIClient.shared.getShipperList(dateYmd: ymd, shipper: Self.shipper)
+        let list = await APIClient.shared.getShipperList(dateYmd: ymd, shipper: CauHinhTaiKhoan.tenShip)
         guard generation == loadGeneration else { return }
         // Đơn Ship + đơn app khách GIAO TẬN NƠI (chủ quán 03/12/2026). Đơn app "Nhận tại quán" cũng gắn
-        // NguoiShip=Nhã nhưng không đi giao → bỏ.
+        // NguoiShip là người này nhưng không đi giao → bỏ.
         if let list { hoaDons = list.filter { $0.nhanTaiQuan != true } } else if !hasLoaded { hoaDons = [] }
         loadFailed = list == nil
         hasLoaded = true

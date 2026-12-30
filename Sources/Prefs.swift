@@ -25,6 +25,7 @@ enum Prefs {
     private static let keyDisplayName = "display_name"
     private static let keyLastTaiKhoan = "last_tai_khoan"
     private static let keyManualLogout = "manual_logout"
+    private static let keyCauHinh = "cau_hinh_tai_khoan"
 
     static var token: String? {
         get { defaults.string(forKey: keyToken) }
@@ -70,5 +71,18 @@ enum Prefs {
         token = nil
         refreshToken = nil
         displayName = nil
+        cauHinh = nil
+    }
+
+    /// Cài đặt app của người đang đăng nhập (tab ẩn, tên ship, lương điền sẵn) — xem CauHinhTaiKhoan.
+    static var cauHinh: CauHinhNhanVienDto? {
+        get { defaults.data(forKey: keyCauHinh).flatMap { try? JSONDecoder().decode(CauHinhNhanVienDto.self, from: $0) } }
+        set {
+            if let newValue, let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: keyCauHinh)
+            } else {
+                defaults.removeObject(forKey: keyCauHinh)
+            }
+        }
     }
 }

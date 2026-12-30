@@ -134,6 +134,14 @@ actor APIClient {
         return env.data
     }
 
+    /// Tab ẩn / tên ship / lương điền sẵn của người đang đăng nhập (30/12/2026). nil = lỗi mạng/máy chủ.
+    func getCauHinh() async -> CauHinhNhanVienDto? {
+        let (data, http) = await send(makeRequest("/api/nhan-vien-app/cau-hinh"))
+        guard let data, http?.statusCode == 200,
+              let env = try? JSONDecoder().decode(ApiEnvelope<CauHinhNhanVienDto>.self, from: data), env.isSuccess else { return nil }
+        return env.data
+    }
+
     /// nil = tải lỗi (khác [] = thật sự chưa có thông báo nào).
     func getThongBaoDon(take: Int = 50, before: String? = nil) async -> [ThongBaoNoiBoDto]? {
         var path = "/api/ThongBaoNoiBo?chiDon=true&take=\(take)"
