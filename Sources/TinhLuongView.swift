@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Tính lương Nhã — không lưu gì lên server, chỉ đọc chi ứng của Nhã trong tháng
 /// (GET /api/ThongKe/luong-shipper-thang). Lương hiện tại là ô nhập tại chỗ để thử nhiều kịch bản.
-/// Công thức: Còn nhận = Lương hiện tại + Thưởng đủ tháng − Ứng. Chủ quán 30/12/2026: chỉ 1 card, "Còn nhận" là dòng tổng
-/// ở dưới cùng, không chữ giải thích; chạm Thưởng đủ tháng xem ngày nghỉ.
+/// Công thức: Còn nhận = Lương hiện tại + Thưởng chuyên cần − Ứng. Chủ quán 30/12/2026: chỉ 1 card, "Còn nhận" là dòng tổng
+/// ở dưới cùng, không chữ giải thích; chạm Thưởng chuyên cần xem ngày nghỉ.
 struct TinhLuongView: View {
     @Binding var isLoggedIn: Bool
     private let shipperTen = "Nhã"
@@ -61,7 +61,7 @@ struct TinhLuongView: View {
                             }
                             if luong?.ghiChuDuThang != nil {
                                 Button { showNgayNghi = true } label: {
-                                    dongBam("Thưởng đủ tháng", luong?.thuongDuThang ?? 0, .successColor)
+                                    dongBam("Thưởng chuyên cần", luong?.thuongDuThang ?? 0, .successColor)
                                 }
                             }
                             Button { showUngDetail = true } label: {
@@ -135,7 +135,7 @@ struct TinhLuongView: View {
     }
 }
 
-/// Ngày nghỉ trong tháng (chạm dòng Thưởng đủ tháng) — máy chủ lấy từ câu trả lời hằng ngày ở AppQuanLyIOS.
+/// Ngày nghỉ trong tháng (chạm dòng Thưởng chuyên cần) — máy chủ lấy từ câu trả lời hằng ngày ở AppQuanLyIOS.
 private struct NgayNghiSheet: View {
     let thang: Int
     let ngayNghi: [String]?
