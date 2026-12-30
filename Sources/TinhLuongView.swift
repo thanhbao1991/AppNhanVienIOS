@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Tính lương Nhã — không lưu gì lên server, chỉ đọc chi ứng của Nhã trong tháng
 /// (GET /api/ThongKe/luong-shipper-thang). Lương hiện tại là ô nhập tại chỗ để thử nhiều kịch bản.
-/// Công thức: Còn nhận = Lương hiện tại + Thưởng đủ tháng − Ứng.
+/// Công thức: Còn nhận = Lương hiện tại + Thưởng đủ tháng − Ứng. Chủ quán 30/12/2026: chỉ 1 card, "Còn nhận" là dòng tổng
+/// ở dưới cùng, không chữ giải thích; chạm Thưởng đủ tháng xem ngày nghỉ.
 struct TinhLuongView: View {
     @Binding var isLoggedIn: Bool
     private let shipperTen = "Nhã"
@@ -13,6 +14,7 @@ struct TinhLuongView: View {
     @State private var hasLoaded = false
     @State private var luongHienTaiText = Self.formatThousands("10000000")
     @State private var showUngDetail = false
+    @State private var showNgayNghi = false
     @FocusState private var luongFocused: Bool
 
     /// NguyenLieuId cố định "Ứng (Nhã)" như backend (ThongKeService.UngNguyenLieuId) — KHÔNG lọc theo Ten.
@@ -42,9 +44,6 @@ struct TinhLuongView: View {
                     fullScreenLoading()
                 } else {
                     Form {
-                        Section { KetQuaCard(ketQua: ketQua) }
-                            .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 18, trailing: 16))
-
                         Section {
                             HStack {
                                 Text("Lương hiện tại")
@@ -60,28 +59,25 @@ struct TinhLuongView: View {
                                     }
                                 Text("đ").foregroundColor(.secondary)
                             }
-                            if let ghiChu = luong?.ghiChuDuThang {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Thưởng đủ tháng")
-                                        Text(ghiChu).font(.caption).foregroundColor(.secondary)
-                                    }
-                                    Spacer()
-                                    MoneyText(value: luong?.thuongDuThang ?? 0, color: .successColor)
+                            if luong?.ghiChuDuThang != nil {
+                                Button { showNgayNghi = true } label: {
+                                    dongBam("Thưởng đủ tháng", luong?.thuongDuThang ?? 0, .successColor)
                                 }
                             }
                             Button { showUngDetail = true } label: {
-                                HStack {
-                                    Text("Đã ứng").foregroundColor(.primary)
-                                    Spacer()
-                                    MoneyText(value: luong?.chiUng ?? 0, color: .dangerColor)
-                                    Image(systemName: "chevron.right")
-                                        .font(.footnote.weight(.semibold))
-                                        .foregroundColor(.secondary.opacity(0.5))
+                                dongBam("Đã ứng", luong?.chiUng ?? 0, .dangerColor)
+                            }
+                            HStack {
+                                Text("Còn nhận").font(.headline)
+                                Spacer()
+                                if let ketQua {
+                                    MoneyText(value: ketQua, font: .system(size: 26, weight: .bold, design: .rounded),
+                                              color: ketQua >= 0 ? .successColor : .dangerColor)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.7)
                                 }
                             }
-                        } footer: {
-                            Text("Còn nhận = Lương hiện tại + Thưởng đủ tháng − Đã ứng")
+                            .padding(.vertical, 6)
                         }
                     }
                     .nenApp()
@@ -103,6 +99,22 @@ struct TinhLuongView: View {
         .sheet(isPresented: $showUngDetail) {
             ChiTieuThangDetailSheet(ten: "Ứng \(shipperTen)", items: ungItems)
         }
+        .sheet(isPresented: $showNgayNghi) {
+            NgayNghiSheet(thang: Calendar.current.component(.month, from: currentDate),
+                          ngayNghi: luong?.ngayNghi, ghiChu: luong?.ghiChuDuThang)
+        }
+    }
+
+    /// Dòng chạm được: chữ bên trái, số tiền + mũi tên bên phải.
+    private func dongBam(_ ten: String, _ tien: Double, _ mau: Color) -> some View {
+        HStack {
+            Text(ten).foregroundColor(.primary)
+            Spacer()
+            MoneyText(value: tien, color: mau)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundColor(.secondary.opacity(0.5))
+        }
     }
 
     private func load() async {
@@ -123,28 +135,41 @@ struct TinhLuongView: View {
     }
 }
 
-/// Số "Còn nhận" lớn ở đầu màn — xanh khi dương, đỏ khi âm.
-private struct KetQuaCard: View {
-    let ketQua: Double?
+/// Ngày nghỉ trong tháng (chạm dòng Thưởng đủ tháng) — máy chủ lấy từ câu trả lời hằng ngày ở AppQuanLyIOS.
+private struct NgayNghiSheet: View {
+    let thang: Int
+    let ngayNghi: [String]?
+    let ghiChu: String?
 
-    private var color: Color {
-        guard let ketQua else { return .secondary }
-        return ketQua >= 0 ? .successColor : .dangerColor
-    }
+    @Environment(\.dismiss) private var dismiss
+
+    private var ngays: [Date] { (ngayNghi ?? []).compactMap { HoaDonFormatting.parseIso($0) }.sorted() }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Còn nhận").font(.subheadline).foregroundColor(.secondary)
-            if let ketQua {
-                MoneyText(value: ketQua, font: .system(size: 36, weight: .bold, design: .rounded), color: color)
-                Label(ketQua >= 0 ? "Chưa ứng quá lương" : "Đã ứng quá lương",
-                      systemImage: ketQua >= 0 ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                    .font(.footnote.weight(.medium))
-                    .foregroundColor(color)
-            } else {
-                ProgressView()
+        NavigationStack {
+            List {
+                if ngayNghi == nil {
+                    // Máy chủ chưa gửi danh sách ngày (bản cũ) — chỉ có câu tóm tắt.
+                    Text(ghiChu ?? "")
+                } else if ngays.isEmpty {
+                    EmptyStateView(symbol: "checkmark.seal", title: "Chưa nghỉ ngày nào")
+                } else {
+                    Section("\(ngays.count) ngày") {
+                        ForEach(ngays, id: \.self) { d in
+                            Text(DateNavFormat.weekdayTitle.string(from: d).capitalizedFirst)
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .nenApp()
+            .navigationTitle("Ngày nghỉ tháng \(thang)")
+            .navigationBarTitleDisplayMode(.inline)
+            .thanhTrenThuongHieu()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() }.foregroundColor(.white) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .presentationDetents([.medium, .large])
     }
 }

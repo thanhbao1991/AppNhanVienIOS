@@ -267,6 +267,8 @@ struct LuongShipperDto: Decodable {
     let thuongDuThang: Double?
     /// Lý do ("Nghỉ 2 ngày (5/1, 12/1)"…); nil = tháng này không có dòng thưởng.
     let ghiChuDuThang: String?
+    /// Các ngày nghỉ trong tháng ("2026-12-05T00:00:00"), máy chủ từ 30/12/2026; nil = máy chủ cũ / không có dòng thưởng.
+    let ngayNghi: [String]?
 }
 
 struct ActionResult { let success: Bool; let message: String?; var warnings: [String] = [] }
