@@ -6,7 +6,7 @@ import SwiftUI
 struct CauHinhNhanVienDto: Codable, Hashable {
     /// Tên lọc đơn tab Ship + tính lương. nil = tài khoản không đi giao (admin) → giữ cách cũ (Nhã).
     let tenShip: String?
-    /// Mục "Ứng (Tên)" của người này — tab Lương lọc tiền ứng theo mục này.
+    /// Mục "Ứng (Tên)" của người này (chưa dùng — từ 31/12/2026 danh sách ứng đi kèm lương).
     let ungNguyenLieuId: String?
     /// "ThongKe" | "Ship" | "ChiTieu" | "Luong".
     let anTab: [String]?
@@ -25,8 +25,6 @@ final class CauHinhTaiKhoan: ObservableObject {
 
     // Tài khoản không đi giao (admin) — máy chủ không gửi tên ship → xem đơn/lương của Nhã như trước 30/12/2026.
     nonisolated static let tenShipCu = "Nhã"
-    /// "Ứng (Nhã)" — như backend (TaiKhoans.UngNguyenLieuId của ty). KHÔNG lọc theo Ten (chữ gõ tay mỗi dòng).
-    nonisolated static let ungNguyenLieuIdCu = "7995B334-44D1-4768-89C7-280E6B0413AE"
     nonisolated static let luongMacDinhChung: Double = 10_000_000
 
     @Published private(set) var dto: CauHinhNhanVienDto? = Prefs.cauHinh
@@ -59,11 +57,6 @@ final class CauHinhTaiKhoan: ObservableObject {
     nonisolated static var tenShip: String {
         let ten = Prefs.cauHinh?.tenShip?.trimmingCharacters(in: .whitespaces) ?? ""
         return ten.isEmpty ? tenShipCu : ten
-    }
-
-    nonisolated static var ungNguyenLieuId: String? {
-        guard let ch = Prefs.cauHinh, let ten = ch.tenShip, !ten.isEmpty else { return ungNguyenLieuIdCu }
-        return ch.ungNguyenLieuId
     }
 
     nonisolated static var luongMacDinh: Double {

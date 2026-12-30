@@ -269,6 +269,8 @@ struct LuongShipperDto: Decodable {
     let ghiChuDuThang: String?
     /// Các ngày nghỉ trong tháng ("2026-12-05T00:00:00"), máy chủ từ 30/12/2026; nil = máy chủ cũ / không có dòng thưởng.
     let ngayNghi: [String]?
+    /// Từng khoản ứng trong tháng — đủ mọi dòng cộng vào chiUng, kể cả bill tháng và dòng chủ quán nhập (máy chủ từ 31/12/2026).
+    let ungChiTiet: [ChiTieuHangNgayDto]?
 }
 
 struct ActionResult { let success: Bool; let message: String?; var warnings: [String] = [] }

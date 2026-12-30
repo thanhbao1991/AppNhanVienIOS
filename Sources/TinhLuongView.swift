@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Tính lương NGƯỜI ĐANG ĐĂNG NHẬP (CauHinhTaiKhoan — admin không đi giao thì Nhã, 30/12/2026) — không lưu gì lên server,
 /// chỉ đọc chi ứng của người đó trong tháng
-/// (GET /api/ThongKe/luong-shipper-thang). Lương hiện tại là ô nhập tại chỗ để thử nhiều kịch bản.
+/// (GET /api/ThongKe/luong-shipper-thang — kèm luôn từng khoản ứng từ 31/12/2026). Lương hiện tại là ô nhập tại chỗ để thử nhiều kịch bản.
 /// Công thức: Còn nhận = Lương hiện tại + Thưởng chuyên cần − Ứng. Chủ quán 30/12/2026: chỉ 1 card, "Còn nhận" là dòng tổng
 /// ở dưới cùng, không chữ giải thích; chạm Thưởng chuyên cần xem ngày nghỉ.
 struct TinhLuongView: View {
@@ -11,7 +11,6 @@ struct TinhLuongView: View {
 
     @State private var currentDate = Date()
     @State private var luong: LuongShipperDto?
-    @State private var chiTieuMonthItems: [ChiTieuHangNgayDto] = []
     @State private var hasLoaded = false
     /// Điền sẵn theo máy chủ (Hân 7tr, còn lại 10tr) — vẫn sửa tại chỗ được để thử, không lưu.
     @State private var luongHienTaiText = Self.formatThousands(String(Int(CauHinhTaiKhoan.luongMacDinh)))
@@ -19,13 +18,9 @@ struct TinhLuongView: View {
     @State private var showNgayNghi = false
     @FocusState private var luongFocused: Bool
 
-    /// Mục "Ứng (Tên)" của người này (TaiKhoans.UngNguyenLieuId, máy chủ gửi) — KHÔNG lọc theo Ten. nil = không có mục ứng.
-    private let ungNguyenLieuId = CauHinhTaiKhoan.ungNguyenLieuId
-
-    private var ungItems: [ChiTieuHangNgayDto] {
-        guard let ungNguyenLieuId else { return [] }
-        return chiTieuMonthItems.filter { $0.nguyenLieuId.caseInsensitiveCompare(ungNguyenLieuId) == .orderedSame }
-    }
+    /// Máy chủ gửi kèm lương (31/12/2026). Trước đó lọc từ /ChiTieuHangNgay/month — API đó giấu dòng chủ quán nhập với nhân
+    /// viên → Hân thấy "Đã ứng 1.800.000đ" mà danh sách trống (cả khoản 574k bill tháng 25/11 của Nhã cũng mất).
+    private var ungItems: [ChiTieuHangNgayDto] { luong?.ungChiTiet ?? [] }
 
     private var luongHienTai: Double { Double(luongHienTaiText.filter(\.isNumber)) ?? 0 }
 
@@ -131,9 +126,7 @@ struct TinhLuongView: View {
         let thang = cal.component(.month, from: currentDate)
         let nam = cal.component(.year, from: currentDate)
 
-        async let a = APIClient.shared.getLuongShipperThang(ten: shipperTen, thang: thang, nam: nam)
-        async let b = APIClient.shared.getChiTieuByMonth(year: nam, month: thang)
-        (luong, chiTieuMonthItems) = await (a, b)
+        luong = await APIClient.shared.getLuongShipperThang(ten: shipperTen, thang: thang, nam: nam)
         hasLoaded = true
     }
 }
