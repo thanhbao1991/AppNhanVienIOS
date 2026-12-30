@@ -184,50 +184,48 @@ func fullScreenLoading() -> some View {
 
 // MARK: - Chọn ngày / tháng
 
-/// Ô chọn ngày giữa thanh trên: "Thứ Hai, 02/11" — chạm để mở lịch, có nút về hôm nay khi đang xem ngày khác.
+/// Thanh giữa: 2 nút "Hôm qua" | "Hôm nay" — nhân viên chỉ được xem 2 ngày này
+/// (chủ quán 30/12/2026: bỏ lịch chọn ngày tuỳ ý).
 struct DateStepperBar: View {
     @Binding var date: Date
     var onChange: () -> Void
-    @State private var showPicker = false
 
-    private var isToday: Bool { Calendar.current.isDateInToday(date) }
+    private var cal: Calendar { Calendar.current }
 
     var body: some View {
-        StepperBarLayout(
-            title: DateNavFormat.weekdayTitle.string(from: date).capitalizedFirst,
-            showReset: !isToday,
-            resetTitle: "Hôm nay",
-            onPrev: { shift(-1) },
-            onNext: { shift(1) },
-            onTitle: { showPicker = true },
-            onReset: { date = Date(); onChange() }
-        )
-        .sheet(isPresented: $showPicker) {
-            NavigationStack {
-                DatePicker("Chọn ngày", selection: $date, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .labelsHidden()
-                    .padding(.horizontal)
-                    .navigationTitle("Chọn ngày")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .thanhTrenThuongHieu()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Xong") { showPicker = false }.foregroundColor(.white) }
-                    }
-                    .onChange(of: date) { _ in
-                        showPicker = false
-                        onChange()
-                    }
-                Spacer(minLength: 0)
+        HStack(spacing: 2) {
+            nut("Hôm qua", chon: cal.isDateInYesterday(date)) {
+                cal.date(byAdding: .day, value: -1, to: Date()) ?? Date()
             }
-            .presentationDetents([.medium])
+            nut("Hôm nay", chon: cal.isDateInToday(date)) { Date() }
+        }
+        .padding(3)
+        .background(Color.white.opacity(0.18), in: Capsule())
+        .onAppear {
+            // Ngày cũ còn giữ từ trước (vd mở app qua đêm) → về hôm nay.
+            if !cal.isDateInToday(date) && !cal.isDateInYesterday(date) {
+                date = Date()
+                onChange()
+            }
         }
     }
 
-    private func shift(_ days: Int) {
-        guard let d = Calendar.current.date(byAdding: .day, value: days, to: date) else { return }
-        date = d
-        onChange()
+    private func nut(_ text: String, chon: Bool, ngay: @escaping () -> Date) -> some View {
+        Button {
+            guard !chon else { return }
+            date = ngay()
+            onChange()
+        } label: {
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .foregroundColor(chon ? .brandPrimary : .white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 5)
+                .background(chon ? Color.white : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .animation(.easeInOut(duration: 0.15), value: chon)
     }
 }
 
