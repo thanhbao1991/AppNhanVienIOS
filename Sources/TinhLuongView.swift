@@ -12,7 +12,7 @@ struct TinhLuongView: View {
     @State private var currentDate = Date()
     @State private var luong: LuongShipperDto?
     @State private var hasLoaded = false
-    /// Điền sẵn theo máy chủ (Hân 7tr, còn lại 10tr) — vẫn sửa tại chỗ được để thử, không lưu.
+    /// Điền sẵn theo bảng trong app (CauHinhTaiKhoan.luongTheoTen — ⛔ không lấy từ máy chủ) — vẫn sửa tại chỗ được để thử, không lưu.
     @State private var luongHienTaiText = Self.formatThousands(String(Int(CauHinhTaiKhoan.luongMacDinh)))
     @State private var showUngDetail = false
     @State private var showNgayNghi = false
@@ -95,7 +95,7 @@ struct TinhLuongView: View {
         }
         .task { await load() }
         .sheet(isPresented: $showUngDetail) {
-            ChiTieuThangDetailSheet(ten: "Ứng \(shipperTen)", items: ungItems)
+            ChiTieuThangDetailSheet(ten: "Ứng \(shipperTen)", chuSoHuu: shipperTen, items: ungItems)
         }
         .sheet(isPresented: $showNgayNghi) {
             NgayNghiSheet(thang: Calendar.current.component(.month, from: currentDate),

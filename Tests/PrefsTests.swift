@@ -16,17 +16,18 @@ final class PrefsTests: XCTestCase {
     }
 
     /// Cài đặt theo người đăng nhập (30/12/2026): lưu máy đọc lại đúng, đăng xuất thì bỏ; chưa có thì giữ cách cũ (Nhã, 10tr).
+    /// Lương điền sẵn lấy từ bảng trong app theo tên (31/12/2026 — không từ máy chủ).
     func testCauHinhTaiKhoanLuuMayVaClear() {
         XCTAssertEqual(CauHinhTaiKhoan.tenShip, "Nhã")
         XCTAssertEqual(CauHinhTaiKhoan.luongMacDinh, 10_000_000)
 
         Prefs.cauHinh = CauHinhNhanVienDto(tenShip: "Hân", ungNguyenLieuId: "30eb4d57-cf6e-4940-9b3e-aca77b15dcf3",
-                                           anTab: ["ThongKe", "ChiTieu"], luongMacDinh: 7_000_000)
+                                           anTab: ["ThongKe", "ChiTieu"])
         XCTAssertEqual(Prefs.cauHinh?.anTab, ["ThongKe", "ChiTieu"])
         XCTAssertEqual(CauHinhTaiKhoan.tenShip, "Hân")
         XCTAssertEqual(CauHinhTaiKhoan.luongMacDinh, 7_000_000)
 
-        Prefs.cauHinh = CauHinhNhanVienDto(tenShip: "Khánh", ungNguyenLieuId: nil, anTab: nil, luongMacDinh: nil)
+        Prefs.cauHinh = CauHinhNhanVienDto(tenShip: "Khánh", ungNguyenLieuId: nil, anTab: nil)
         XCTAssertEqual(CauHinhTaiKhoan.luongMacDinh, 10_000_000)
 
         Prefs.clear()
