@@ -76,19 +76,12 @@ struct ThongKeView: View {
             // Mở sẵn (chủ quán 31/12/2026: "card thanh toán luôn mở sẵn") — Kiểm tiền ở dòng cuối luôn thấy ngay.
             StatCard(icon: "creditcard", title: "Thanh toán", value: thanhToan.tongTienMat + thanhToan.tongChuyenKhoan, color: .thongKeBlue, moSan: true) {
                 ForEach(thanhToan.danhSachTienMat) { AmountRow(label: $0.ten, value: $0.soTien) }
-                // Nạp Xu tiền mặt qua nhân viên (SePay dừng): tiền trong két nhưng dòng riêng, không cộng vào tổng/Kiểm tiền
-                // (chủ quán 31/12/2026, giống Desktop).
-                if let napTm = thanhToan.tongNapXuTienMat, napTm > 0 {
-                    AmountRow(label: "Nạp Xu (tiền mặt)", value: napTm)
-                }
                 if thanhToan.tongChuyenKhoan > 0 {
                     AmountRow(label: "Chuyển khoản", value: thanhToan.tongChuyenKhoan)
                 }
-                // Khớp Desktop: Nạp Xu = tiền thật vào ngân hàng; Xu = khách trả bằng ví, không phải
-                // tiền thật — cả 2 không nằm trong tổng/Kiểm tiền.
-                if let napXu = thanhToan.tongNapXu, napXu > 0 {
-                    AmountRow(label: "Nạp Xu", value: napXu)
-                }
+                // Nạp Xu = tiền mặt (nhân viên nhận lúc SePay dừng) + chuyển khoản, bấm mới mở 2 dòng con (chủ quán 31/12/2026);
+                // Xu = khách trả bằng ví, không phải tiền thật — cả 2 không nằm trong tổng/Kiểm tiền.
+                NapXuRow(tienMat: thanhToan.tongNapXuTienMat ?? 0, chuyenKhoan: thanhToan.tongNapXu ?? 0)
                 if let xu = thanhToan.tongViXu, xu > 0 {
                     AmountRow(label: "Xu (ví khách)", sub: thanhToan.xuViPhu, value: xu, color: .textMuted)
                 }

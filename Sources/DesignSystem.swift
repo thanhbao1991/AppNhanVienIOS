@@ -193,6 +193,48 @@ struct AmountRow: View {
     }
 }
 
+/// Dòng "Nạp Xu" trong thẻ Thanh toán — Y HỆT NapXuRow AppQuanLyIOS (chủ quán 31/12/2026): một dòng tổng, bấm vào mới mở
+/// "Nạp Xu tiền mặt" (nhân viên nhận lúc SePay dừng — tiền nằm trong két) và "Nạp Xu chuyển khoản". Tổng = 0 thì ẩn.
+struct NapXuRow: View {
+    let tienMat: Double
+    let chuyenKhoan: Double
+    @State private var moRong = false
+
+    var body: some View {
+        if tienMat + chuyenKhoan > 0 {
+            VStack(spacing: 4) {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { moRong.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Text("Nạp Xu").font(.subheadline.weight(.medium)).foregroundColor(.primary)
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.bold())
+                            .foregroundColor(.textMuted)
+                            .rotationEffect(.degrees(moRong ? 180 : 0))
+                        Spacer()
+                        MoneyText(value: tienMat + chuyenKhoan, font: .subheadline.weight(.semibold), color: .primary)
+                    }
+                    .padding(.vertical, 2)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if moRong {
+                    dongCon("Nạp Xu tiền mặt", tienMat)
+                    dongCon("Nạp Xu chuyển khoản", chuyenKhoan)
+                }
+            }
+        }
+    }
+
+    private func dongCon(_ ten: String, _ soTien: Double) -> some View {
+        HStack {
+            Text(ten).font(.footnote).foregroundColor(.textMuted)
+            Spacer()
+            MoneyText(value: soTien, font: .footnote.weight(.semibold), color: .textMuted)
+        }
+        .padding(.leading, 14)
+    }
+}
+
 /// Hàng tổng phụ trong thẻ (vd "Chi ngày", "Tại quán") — chữ nhỏ đậm xám, đứng trước các dòng con — như SubTotalRow AppQuanLy.
 struct SubTotalRow: View {
     let label: String
