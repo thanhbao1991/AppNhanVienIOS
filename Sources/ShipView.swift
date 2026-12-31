@@ -163,25 +163,14 @@ struct ShipView: View {
             alertMessage = "Số tiền không hợp lệ."
             return
         }
-        // Gõ cả số 0 (150000 thay vì 150) → hiểu thành 150 triệu, server sẽ trừ sạch nợ khách. Chặn từ 10 triệu.
-        guard nghin < 10_000 else {
-            alertMessage = "Nhập số nghìn. VD 150.000đ → 150"
-            return
-        }
+        // Y HỆT app Khánh (chủ quán 31/12/2026 "cho giống đi"): bỏ 2 chặn riêng iOS "Nhập số nghìn" + "Dư! Tối đa…".
+        // Server tự kẹp về tổng nợ; "Dự kiến trả nợ" hiện số đã kẹp như app Khánh.
         let khachDua = Double(nghin) * 1000
         guard khachDua > hd.shipperDaThu else {
             alertMessage = "Phải lớn hơn tiền đơn hôm nay \(HoaDonFormatting.money(hd.shipperDaThu))"
             return
         }
-        // Server tự kẹp về tổng nợ (phần dư không ghi đâu cả) — báo trước để Nhã nhập lại/thối tiền.
-        let toiDa = hd.shipperDaThu + hd.tongNo
-        guard khachDua <= toiDa else {
-            alertMessage = "Dư! Tối đa \(Int(toiDa / 1000)) (nợ \(HoaDonFormatting.money(hd.tongNo))"
-                + (hd.shipperDaThu > 0 ? " + đơn hôm nay \(HoaDonFormatting.money(hd.shipperDaThu))" : "")
-                + ")"
-            return
-        }
-        traNoConfirm = TraNoConfirm(hd: hd, nghin: nghin, duKien: khachDua - hd.shipperDaThu)
+        traNoConfirm = TraNoConfirm(hd: hd, nghin: nghin, duKien: min(khachDua - hd.shipperDaThu, hd.tongNo))
     }
 
     private func run(_ kind: ShipAction, hd: ShipperHoaDonDto, traNoNghin: Int = 0) async {
