@@ -73,7 +73,8 @@ struct ThongKeView: View {
     @ViewBuilder
     private var theNuaTren: some View {
         if let thanhToan {
-            StatCard(icon: "creditcard", title: "Thanh toán", value: thanhToan.tongTienMat + thanhToan.tongChuyenKhoan, color: .thongKeBlue) {
+            // Mở sẵn (chủ quán 31/12/2026: "card thanh toán luôn mở sẵn") — Kiểm tiền ở dòng cuối luôn thấy ngay.
+            StatCard(icon: "creditcard", title: "Thanh toán", value: thanhToan.tongTienMat + thanhToan.tongChuyenKhoan, color: .thongKeBlue, moSan: true) {
                 ForEach(thanhToan.danhSachTienMat) { AmountRow(label: $0.ten, value: $0.soTien) }
                 if thanhToan.tongChuyenKhoan > 0 {
                     AmountRow(label: "Chuyển khoản", value: thanhToan.tongChuyenKhoan)

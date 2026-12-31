@@ -219,12 +219,14 @@ struct StatCard<Content: View>: View {
     @State private var expanded = false
 
     /// Init rõ ràng — struct có @State private nên không trông vào init tự sinh khi gọi từ file khác.
-    init(icon: String, title: String, value: Double, color: Color = .brandPrimary, @ViewBuilder content: () -> Content) {
+    /// `moSan`: thẻ mở sẵn khi vào màn (Thanh toán — chủ quán 31/12/2026: luôn thấy Kiểm tiền), vẫn chạm để đóng được.
+    init(icon: String, title: String, value: Double, color: Color = .brandPrimary, moSan: Bool = false, @ViewBuilder content: () -> Content) {
         self.icon = icon
         self.title = title
         self.value = value
         self.color = color
         self.content = content()
+        self._expanded = State(initialValue: moSan)
     }
 
     var body: some View {
