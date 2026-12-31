@@ -4,7 +4,8 @@ import SwiftUI
 /// chỉ đọc chi ứng của người đó trong tháng
 /// (GET /api/ThongKe/luong-shipper-thang — kèm luôn từng khoản ứng từ 31/12/2026). Lương hiện tại là ô nhập tại chỗ để thử nhiều kịch bản.
 /// Công thức: Còn nhận = Lương hiện tại + Thưởng chuyên cần − Ứng. Chủ quán 30/12/2026: chỉ 1 card, "Còn nhận" là dòng tổng
-/// ở dưới cùng, không chữ giải thích; chạm Thưởng chuyên cần xem ngày nghỉ.
+/// ở dưới cùng, không chữ giải thích; chạm Thưởng chuyên cần xem ngày nghỉ. 31/12/2026: chạm Đã ứng / Thưởng thì MỞ CHI TIẾT
+/// NGAY TRONG THẺ (kiểu StatCard), không mở màn mới ("mở ra chi tiết chứ đừng mở màn mới").
 struct TinhLuongView: View {
     @Binding var isLoggedIn: Bool
     private let shipperTen = CauHinhTaiKhoan.tenShip
@@ -14,8 +15,8 @@ struct TinhLuongView: View {
     @State private var hasLoaded = false
     /// Điền sẵn theo bảng trong app (CauHinhTaiKhoan.luongTheoTen — ⛔ không lấy từ máy chủ) — vẫn sửa tại chỗ được để thử, không lưu.
     @State private var luongHienTaiText = Self.formatThousands(String(Int(CauHinhTaiKhoan.luongMacDinh)))
-    @State private var showUngDetail = false
-    @State private var showNgayNghi = false
+    @State private var moUng = false
+    @State private var moThuong = false
     @FocusState private var luongFocused: Bool
 
     /// Máy chủ gửi kèm lương (31/12/2026). Trước đó lọc từ /ChiTieuHangNgay/month — API đó giấu dòng chủ quán nhập với nhân
@@ -65,13 +66,6 @@ struct TinhLuongView: View {
             }
         }
         .task { await load() }
-        .sheet(isPresented: $showUngDetail) {
-            ChiTieuThangDetailSheet(ten: "Ứng \(shipperTen)", chuSoHuu: shipperTen, items: ungItems)
-        }
-        .sheet(isPresented: $showNgayNghi) {
-            NgayNghiSheet(thang: Calendar.current.component(.month, from: currentDate),
-                          ngayNghi: luong?.ngayNghi, ghiChu: luong?.ghiChuDuThang)
-        }
     }
 
     /// 1 thẻ trắng (chủ quán 30/12/2026: chỉ 1 card, Còn nhận dưới cùng, không chữ giải thích) — 31/12/2026 theo kiểu thẻ
@@ -81,20 +75,42 @@ struct TinhLuongView: View {
             dongLuong
             Divider().padding(.leading, 56)
             if luong?.ghiChuDuThang != nil {
-                Button { showNgayNghi = true } label: {
-                    dongBam("plus", "Thưởng chuyên cần", luong?.thuongDuThang ?? 0, .successColor)
-                }
-                .buttonStyle(.plain)
+                khoiThuong
                 Divider().padding(.leading, 56)
             }
-            Button { showUngDetail = true } label: {
-                dongBam("minus", "Đã ứng", luong?.chiUng ?? 0, .dangerColor)
-            }
-            .buttonStyle(.plain)
+            khoiUng
             Divider()
             dongConNhan
         }
         .background(TheNen())
+    }
+
+    /// Dòng Thưởng chuyên cần + danh sách ngày nghỉ mở tại chỗ. Tách riêng cho máy build Intel của CI type-check nhanh.
+    @ViewBuilder
+    private var khoiThuong: some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { moThuong.toggle() } } label: {
+            dongBam("plus", "Thưởng chuyên cần", luong?.thuongDuThang ?? 0, .successColor, mo: moThuong)
+        }
+        .buttonStyle(.plain)
+        if moThuong {
+            DanhSachNgayNghi(ngayNghi: luong?.ngayNghi, ghiChu: luong?.ghiChuDuThang)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+        }
+    }
+
+    /// Dòng Đã ứng + từng khoản ứng mở tại chỗ.
+    @ViewBuilder
+    private var khoiUng: some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { moUng.toggle() } } label: {
+            dongBam("minus", "Đã ứng", luong?.chiUng ?? 0, .dangerColor, mo: moUng)
+        }
+        .buttonStyle(.plain)
+        if moUng {
+            DanhSachUng(chuSoHuu: shipperTen, items: ungItems)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+        }
     }
 
     private var dongLuong: some View {
@@ -116,16 +132,17 @@ struct TinhLuongView: View {
         .padding(12)
     }
 
-    /// Dòng chạm được: icon tròn + chữ bên trái, số tiền + mũi tên bên phải.
-    private func dongBam(_ icon: String, _ ten: String, _ tien: Double, _ mau: Color) -> some View {
+    /// Dòng chạm được: icon tròn + chữ bên trái, số tiền + mũi tên xuống (xoay lên khi đang mở) bên phải.
+    private func dongBam(_ icon: String, _ ten: String, _ tien: Double, _ mau: Color, mo: Bool) -> some View {
         HStack(spacing: 12) {
             IconBadge(symbol: icon, color: mau, size: 32)
             Text(ten).font(.subheadline.weight(.medium)).foregroundColor(.primary)
             Spacer()
             MoneyText(value: tien, font: .subheadline.bold(), color: mau)
-            Image(systemName: "chevron.right")
+            Image(systemName: "chevron.down")
                 .font(.caption.weight(.semibold))
                 .foregroundColor(.textMuted.opacity(0.6))
+                .rotationEffect(.degrees(mo ? 180 : 0))
         }
         .padding(12)
         .contentShape(Rectangle())
@@ -158,53 +175,5 @@ struct TinhLuongView: View {
 
         luong = await APIClient.shared.getLuongShipperThang(ten: shipperTen, thang: thang, nam: nam)
         hasLoaded = true
-    }
-}
-
-/// Ngày nghỉ trong tháng (chạm dòng Thưởng chuyên cần) — máy chủ lấy từ câu trả lời hằng ngày ở AppQuanLyIOS.
-private struct NgayNghiSheet: View {
-    let thang: Int
-    let ngayNghi: [String]?
-    let ghiChu: String?
-
-    @Environment(\.dismiss) private var dismiss
-
-    private var ngays: [Date] { (ngayNghi ?? []).compactMap { HoaDonFormatting.parseIso($0) }.sorted() }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                if ngayNghi == nil {
-                    // Máy chủ chưa gửi danh sách ngày (bản cũ) — chỉ có câu tóm tắt.
-                    Text(ghiChu ?? "").font(.subheadline).hangThe()
-                } else if ngays.isEmpty {
-                    EmptyStateView(symbol: "checkmark.seal", title: "Chưa nghỉ ngày nào").hangThe()
-                } else {
-                    Text("\(ngays.count) ngày nghỉ")
-                        .font(.footnote.bold())
-                        .foregroundColor(.textMuted)
-                        .hangThe()
-                    ForEach(ngays, id: \.self) { d in
-                        HStack(spacing: 12) {
-                            IconBadge(symbol: "moon.zzz.fill", color: .orange, size: 32)
-                            Text(DateNavFormat.weekdayTitle.string(from: d).capitalizedFirst)
-                                .font(.subheadline.weight(.medium))
-                            Spacer()
-                        }
-                        .padding(12)
-                        .background(TheNen(phu: Color.orange.opacity(0.08)))
-                        .hangThe()
-                    }
-                }
-            }
-            .danhSachThe()
-            .navigationTitle("Ngày nghỉ tháng \(thang)")
-            .navigationBarTitleDisplayMode(.inline)
-            .thanhTrenThuongHieu()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() }.foregroundColor(.white) }
-            }
-        }
-        .presentationDetents([.medium, .large])
     }
 }

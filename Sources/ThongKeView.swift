@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Thống kê theo NGÀY — cùng 7 endpoint /api/ThongKe và cùng số liệu với Desktop. Bản nhân viên chỉ
-/// XEM: thẻ đầu là 3 số chính (Doanh thu, Thanh toán, Kiểm tiền, Chi tiêu), bên dưới mỗi mục là 1 thẻ chạm mở rộng tại chỗ.
+/// XEM: mỗi mục là 1 thẻ chạm mở rộng tại chỗ (31/12/2026 bỏ thẻ tổng quan đầu tab, Kiểm tiền thành 1 dòng riêng).
 /// 31/12/2026 làm lại theo AppQuanLyIOS ThongKeView (chủ quán "xem appquanly mà học theo"): thanh trên tự vẽ, ScrollView thẻ
 /// StatCard thay List kiểu Cài đặt.
 struct ThongKeView: View {
@@ -42,7 +42,6 @@ struct ThongKeView: View {
                             if loadFailed {
                                 LoadErrorRow(text: "Chưa tải được một số mục") { Task { await load() } }
                             }
-                            hero
                             detailRows
                         }
                         .padding(.horizontal, 14)
@@ -59,41 +58,7 @@ struct ThongKeView: View {
         .task { await load() }
     }
 
-    /// Thẻ tổng quan đầu tab — số doanh thu lớn + 3 số phụ, kiểu TongQuanDoanhThuCard AppQuanLy.
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                IconBadge(symbol: "chart.line.uptrend.xyaxis", color: .thongKeGreen, size: 30)
-                Text("Doanh thu").font(.subheadline.weight(.semibold))
-            }
-            MoneyText(value: doanhThu?.tongDoanhThu ?? 0, font: .system(size: 32, weight: .bold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Divider()
-            HStack(alignment: .top, spacing: 8) {
-                heroMetric("Thanh toán", (thanhToan?.tongTienMat ?? 0) + (thanhToan?.tongChuyenKhoan ?? 0), .thongKeBlue)
-                heroMetric("Kiểm tiền", kiemTien, .successColor)
-                heroMetric("Chi tiêu", chiTieu.map { $0.chiTieuNgay + $0.chiTieuThang }, .thongKeRed)
-            }
-        }
-        .padding(14)
-        .background(TheNen())
-    }
-
-    private func heroMetric(_ title: String, _ value: Double?, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundColor(.textMuted)
-            Text(value.map(HoaDonFormatting.money) ?? "—")
-                .font(.subheadline.bold())
-                .foregroundColor(color)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // Thứ tự Y HỆT WrapPanel Desktop: Thanh toán, Doanh thu, Công nợ, Khách trả nợ, Chi tiêu,
+    // Thứ tự Y HỆT WrapPanel Desktop: Thanh toán, (Kiểm tiền), Doanh thu, Công nợ, Khách trả nợ, Chi tiêu,
     // Chưa thanh toán, Tổng nợ.
     @ViewBuilder
     private var detailRows: some View {
@@ -111,9 +76,15 @@ struct ThongKeView: View {
                 if let xu = thanhToan.tongViXu, xu > 0 {
                     AmountRow(label: "Xu (ví khách)", value: xu, color: .textMuted)
                 }
-                if let kiemTien {
-                    SubTotalRow(label: "Kiểm tiền", value: kiemTien, color: .thongKeBlue)
+            }
+        }
+        // 31/12/2026 chủ quán bỏ thẻ tổng quan đầu tab, Kiểm tiền thành 1 dòng riêng như các mục khác.
+        if let kiemTien, let thanhToan, let chiTieu {
+            StatCard(icon: "banknote.fill", title: "Kiểm tiền", value: kiemTien, color: .successColor) {
+                if let tm = thanhToan.danhSachTienMat.first {
+                    AmountRow(label: tm.ten, value: tm.soTien)
                 }
+                AmountRow(label: "Trừ chi ngày", value: chiTieu.chiTieuNgay, color: .thongKeRed)
             }
         }
         if let doanhThu {

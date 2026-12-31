@@ -55,7 +55,13 @@ struct ShipView: View {
         }
     }
 
-    /// 31/12/2026 theo AppQuanLy (tab Đơn): List .plain, mỗi đơn 1 thẻ trắng phủ màu trạng thái.
+    /// Đơn còn phải thu tiền — xếp nhóm trên. 31/12/2026 chủ quán: "các đơn đã (thu) nhìn chưa tách biệt".
+    private var donChuaThu: [ShipperHoaDonDto] { hoaDons.filter(\.conThu) }
+    /// Đơn đã xong (đã thu / CK / ghi nợ / trả ở quầy) — nhóm dưới, thẻ nhạt.
+    private var donDaXong: [ShipperHoaDonDto] { hoaDons.filter { !$0.conThu } }
+
+    /// 31/12/2026 theo AppQuanLy (tab Đơn): List .plain, mỗi đơn 1 thẻ. Chia 2 nhóm: "Chưa thu" (thẻ trắng viền xanh, có nút)
+    /// ở trên, "Đã xong" (thẻ nhạt) ở dưới.
     private var danhSach: some View {
         List {
             if loadFailed {
@@ -65,21 +71,32 @@ struct ShipView: View {
             if hoaDons.isEmpty && !loadFailed {
                 EmptyStateView(symbol: "bicycle", title: "Chưa có đơn ship", message: "Chưa có đơn ship hôm nay.")
                     .hangThe()
-            } else if !hoaDons.isEmpty {
-                Text("\(hoaDons.count) đơn")
-                    .font(.footnote.bold())
-                    .foregroundColor(.textMuted)
-                    .hangThe()
             }
-            ForEach(hoaDons, id: \.id) { hd in
+            nhomDon("Chưa thu tiền", donChuaThu, .brandPrimary)
+            nhomDon("Đã xong", donDaXong, .textMuted)
+        }
+        .danhSachThe()
+        .refreshable { await load() }
+    }
+
+    @ViewBuilder
+    private func nhomDon(_ ten: String, _ list: [ShipperHoaDonDto], _ mau: Color) -> some View {
+        if !list.isEmpty {
+            HStack(spacing: 6) {
+                Circle().fill(mau).frame(width: 8, height: 8)
+                Text("\(ten) · \(list.count) đơn")
+                    .font(.footnote.bold())
+                    .foregroundColor(mau)
+            }
+            .padding(.top, 6)
+            .hangThe()
+            ForEach(list, id: \.id) { hd in
                 TheDonShip(hd: hd, busy: busyId == hd.id, disabled: busyId != nil) { action in
                     if action == .traNo { startTraNo(hd) } else { pending = PendingAction(hd: hd, kind: action) }
                 }
                 .hangThe()
             }
         }
-        .danhSachThe()
-        .refreshable { await load() }
     }
 
     private func voiXacNhan<V: View>(_ v: V) -> some View {
@@ -262,6 +279,9 @@ extension ShipperHoaDonDto {
     /// Đơn chưa shipper xử lý nhưng đã thu đủ ở chỗ khác (quầy / chuyển khoản tự động).
     var daThanhToanNoiKhac: Bool { status == nil && conLai <= 0 }
 
+    /// Còn tiền phải thu (chưa F1/F4/F12, chưa trả ở quầy).
+    var conThu: Bool { status == nil && conLai > 0 }
+
     /// Chỉ hiện nút mà backend (ShipperActionService) sẽ CHẤP NHẬN — AppShipperAndroid hiện đủ 4 nút cho
     /// mọi đơn chưa chọn kể cả đơn đã thu đủ (bấm vào mới bị server báo lỗi), iOS chặn trước:
     /// - Tiền mặt / CK: chưa shipper xử lý (GhiChuShipper trống) VÀ còn tiền thu — khớp F1/F4 Desktop.
@@ -302,7 +322,8 @@ extension ShipperHoaDonDto {
 
 /// Thẻ 1 đơn — theo thẻ đơn AppQuanLyIOS (HoaDonRowView): cột trái icon trạng thái + giờ giao (rộng cố định để tên các thẻ
 /// thẳng hàng), giữa tên/địa chỉ/SĐT, cột phải tiền + nhãn trạng thái nền đặc; dưới là nợ cũ + nút F1/F4/F12/Trả nợ.
-/// Cả thẻ phủ màu trạng thái (chưa thu = màu thương hiệu).
+/// Chưa thu: thẻ trắng viền xanh thương hiệu, nổi rõ. Đã xong: thẻ trắng không phủ màu, phần thông tin mờ đi (31/12/2026 chủ quán
+/// thấy đơn đã thu và chưa thu nhìn giống nhau).
 private struct TheDonShip: View {
     let hd: ShipperHoaDonDto
     let busy: Bool
@@ -313,7 +334,7 @@ private struct TheDonShip: View {
     @ScaledMetric(relativeTo: .caption2) private var rongCotIcon: CGFloat = 44
 
     /// Còn tiền phải thu → hiện số còn lại (đậm); đã xong → tiền đơn (xám).
-    private var conThu: Bool { hd.status == nil && hd.conLai > 0 }
+    private var conThu: Bool { hd.conThu }
 
     private var mau: Color {
         if let s = hd.status { return s.color }
@@ -332,7 +353,11 @@ private struct TheDonShip: View {
             if !hd.actions.isEmpty { hangNut }
         }
         .padding(12)
-        .background(TheNen(phu: mau.opacity(0.12)))
+        .background(nen)
+    }
+
+    private var nen: TheNen {
+        conThu ? TheNen(phu: Color.brandPrimary.opacity(0.05), vien: Color.brandPrimary.opacity(0.45)) : TheNen()
     }
 
     private var dauThe: some View {
@@ -361,6 +386,7 @@ private struct TheDonShip: View {
             }
             .frame(width: rongCotPhai, alignment: .trailing)
         }
+        .opacity(conThu ? 1 : 0.55)
     }
 
     private var thongTinKhach: some View {
