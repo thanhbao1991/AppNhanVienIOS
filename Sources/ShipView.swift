@@ -113,19 +113,19 @@ struct ShipView: View {
     }
 
     private func voiTraNo<V: View>(_ v: V) -> some View {
-        let tieuDe: String = traNoTarget.map { "\($0.tenHienThi) đang nợ \(HoaDonFormatting.money($0.tongNo))" } ?? ""
+        // Chữ các hộp Trả nợ Y HỆT AppShipperAndroid MainActivity.startTraNo (chủ quán 31/12/2026: lấy app Khánh làm chuẩn).
+        let tieuDe: String = traNoTarget.map { "Khách \($0.tenHienThi) đang nợ \(HoaDonFormatting.money($0.tongNo))" } ?? ""
         let moNhap = Binding<Bool>(get: { traNoTarget != nil }, set: { if !$0 { traNoTarget = nil } })
         let moXacNhan = Binding<Bool>(get: { traNoConfirm != nil }, set: { if !$0 { traNoConfirm = nil } })
         return v
             .alert(tieuDe, isPresented: moNhap, presenting: traNoTarget) { hd in
-                TextField("VD: 150", text: $traNoInput)
+                TextField("Tổng tiền khách đưa (nghìn)", text: $traNoInput)
                     .keyboardType(.numberPad)
                 Button("Tiếp tục") { checkTraNo(hd) }
                 Button("Huỷ", role: .cancel) {}
-            } message: { _ in
-                Text("Tổng tiền khách đưa (nghìn). VD 150.000đ → 150")
             }
-            .alert("Xác nhận trả nợ", isPresented: moXacNhan, presenting: traNoConfirm) { c in
+            // App Khánh: hộp xác nhận không có tiêu đề, chỉ 2 dòng Khách đưa / Dự kiến trả nợ.
+            .alert("", isPresented: moXacNhan, presenting: traNoConfirm) { c in
                 Button("Xác nhận") { Task { await run(.traNo, hd: c.hd, traNoNghin: c.nghin) } }
                 Button("Huỷ", role: .cancel) {}
             } message: { c in
@@ -413,17 +413,15 @@ private struct TheDonShip: View {
         }
     }
 
+    /// Chữ + màu Y HỆT AppShipperAndroid (debtBox: "Tổng nợ: 65.000 ₫", nền #FFF8E1, chữ #B8860B đậm) —
+    /// chủ quán 31/12/2026: "lấy app Duy Khánh làm chuẩn".
     private var dongNo: some View {
-        HStack {
-            Label("Khách đang nợ", systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote.weight(.semibold))
-            Spacer()
-            MoneyText(value: hd.tongNo, font: .footnote.bold(), color: .dangerColor)
-        }
-        .foregroundColor(.dangerColor)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(Color.dangerColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        Text("Tổng nợ: \(HoaDonFormatting.money(hd.tongNo))")
+            .font(.footnote.bold())
+            .foregroundColor(Color(red: 0xB8 / 255, green: 0x86 / 255, blue: 0x0B / 255))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(Color(red: 0xFF / 255, green: 0xF8 / 255, blue: 0xE1 / 255), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     /// 1 hàng: F1 / F4 / F12 (+ Trả nợ nếu có) — nút nền đặc màu thao tác, chữ trắng.
