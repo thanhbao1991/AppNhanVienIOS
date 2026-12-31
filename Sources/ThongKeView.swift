@@ -76,6 +76,11 @@ struct ThongKeView: View {
             // Mở sẵn (chủ quán 31/12/2026: "card thanh toán luôn mở sẵn") — Kiểm tiền ở dòng cuối luôn thấy ngay.
             StatCard(icon: "creditcard", title: "Thanh toán", value: thanhToan.tongTienMat + thanhToan.tongChuyenKhoan, color: .thongKeBlue, moSan: true) {
                 ForEach(thanhToan.danhSachTienMat) { AmountRow(label: $0.ten, value: $0.soTien) }
+                // Nạp Xu tiền mặt qua nhân viên (SePay dừng): tiền trong két nhưng dòng riêng, không cộng vào tổng/Kiểm tiền
+                // (chủ quán 31/12/2026, giống Desktop).
+                if let napTm = thanhToan.tongNapXuTienMat, napTm > 0 {
+                    AmountRow(label: "Nạp Xu (tiền mặt)", value: napTm)
+                }
                 if thanhToan.tongChuyenKhoan > 0 {
                     AmountRow(label: "Chuyển khoản", value: thanhToan.tongChuyenKhoan)
                 }
