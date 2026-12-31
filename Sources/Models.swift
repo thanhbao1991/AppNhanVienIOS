@@ -230,6 +230,8 @@ struct ThongKeThanhToanDto: Decodable {
     /// Tiền thật khách nạp Xu qua chuyển khoản (không gắn hoá đơn) — CK + Nạp Xu = tiền vào ngân hàng.
     /// KHÔNG cộng vào tổng thẻ Thanh toán, không liên quan Kiểm tiền. Optional như trên.
     let tongNapXu: Double?
+    /// Phần Xu quán tặng trong tongViXu (backend 05/12/2026) — dòng phụ "Xu nạp … · Xu tặng …" như AppQuanLy. nil = backend cũ.
+    var tongViXuThuong: Double? = nil
     let danhSachTienMat: [NamedAmountDto]
 }
 
@@ -256,6 +258,31 @@ struct ThongKeDonChuaThanhToanDto: Decodable {
 struct TongNoDto: Decodable {
     let tongConLai: Double
     let danhSach: [TongNoItemDto]
+}
+
+/// 31/12/2026 thêm thẻ Giảm giá + Xu quán tặng cho giống AppQuanLyIOS (chủ quán "giống nhau đi, trừ ô to trên cùng").
+/// Chỉ khai trường cần dùng — JSON thừa trường (danhSachDonQuan…) không sao.
+struct GiamGiaItemDto: Decodable, Identifiable {
+    let hoaDonId: String
+    let tenKhachHang: String
+    let soTien: Double
+    var id: String { hoaDonId }
+}
+
+struct GiamGiaNhomDto: Decodable {
+    let ten: String
+    let tong: Double
+    let danhSach: [GiamGiaItemDto]
+}
+
+struct ThongKeGiamGiaDto: Decodable {
+    let tongGiamGia: Double
+    let nhom: [GiamGiaNhomDto]?
+}
+
+struct ThongKeXuQuanTangDto: Decodable {
+    let tong: Double
+    let nhom: [GiamGiaNhomDto]
 }
 
 

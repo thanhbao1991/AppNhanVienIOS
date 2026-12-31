@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Thống kê theo NGÀY — cùng 7 endpoint /api/ThongKe và cùng số liệu với Desktop. Bản nhân viên chỉ
-/// XEM: mỗi mục là 1 thẻ chạm mở rộng tại chỗ (31/12/2026 bỏ thẻ tổng quan đầu tab, Kiểm tiền thành 1 dòng riêng).
+/// XEM: mỗi mục là 1 thẻ chạm mở rộng tại chỗ — y AppQuanLy trừ thẻ tổng quan đầu tab (chủ quán 31/12/2026).
 /// 31/12/2026 làm lại theo AppQuanLyIOS ThongKeView (chủ quán "xem appquanly mà học theo"): thanh trên tự vẽ, ScrollView thẻ
 /// StatCard thay List kiểu Cài đặt.
 struct ThongKeView: View {
@@ -14,6 +14,8 @@ struct ThongKeView: View {
     @State private var traNo: ThongKeTraNoNgayDto?
     @State private var chuaThanhToan: ThongKeDonChuaThanhToanDto?
     @State private var tongNo: TongNoDto?
+    @State private var giamGia: ThongKeGiamGiaDto?
+    @State private var xuTang: ThongKeXuQuanTangDto?
     @State private var hasLoaded = false
     /// Có ít nhất 1 API lỗi ở lượt tải gần nhất — hiện dòng "Thử lại" thay vì im lặng để mục biến mất.
     @State private var loadFailed = false
@@ -58,12 +60,20 @@ struct ThongKeView: View {
         .task { await load() }
     }
 
-    // Thứ tự Y HỆT WrapPanel Desktop: Thanh toán, (Kiểm tiền), Doanh thu, Công nợ, Khách trả nợ, Chi tiêu,
-    // Chưa thanh toán, Tổng nợ.
+    // Thứ tự + icon + chữ Y HỆT AppQuanLyIOS ThongKeView (chủ quán 31/12/2026: "giống nhau đi, trừ ô to trên cùng"):
+    // Thanh toán (dòng cuối Kiểm tiền), Doanh thu, Công nợ, Khách trả nợ, Chi tiêu, Chưa thanh toán, Tổng nợ, Giảm giá,
+    // Xu quán tặng. Khác AppQuanLy: không có thẻ tổng quan đầu tab; chi tiết mở ngay trong thẻ, không mở màn mới.
+    // Tách 2 khối cho máy build Intel của CI type-check kịp.
     @ViewBuilder
     private var detailRows: some View {
+        theNuaTren
+        theNuaDuoi
+    }
+
+    @ViewBuilder
+    private var theNuaTren: some View {
         if let thanhToan {
-            StatCard(icon: "creditcard.fill", title: "Thanh toán", value: thanhToan.tongTienMat + thanhToan.tongChuyenKhoan, color: .thongKeBlue) {
+            StatCard(icon: "creditcard", title: "Thanh toán", value: thanhToan.tongTienMat + thanhToan.tongChuyenKhoan, color: .thongKeBlue) {
                 ForEach(thanhToan.danhSachTienMat) { AmountRow(label: $0.ten, value: $0.soTien) }
                 if thanhToan.tongChuyenKhoan > 0 {
                     AmountRow(label: "Chuyển khoản", value: thanhToan.tongChuyenKhoan)
@@ -74,17 +84,11 @@ struct ThongKeView: View {
                     AmountRow(label: "Nạp Xu", value: napXu)
                 }
                 if let xu = thanhToan.tongViXu, xu > 0 {
-                    AmountRow(label: "Xu (ví khách)", value: xu, color: .textMuted)
+                    AmountRow(label: "Xu (ví khách)", sub: thanhToan.xuViPhu, value: xu, color: .textMuted)
                 }
-            }
-        }
-        // 31/12/2026 chủ quán bỏ thẻ tổng quan đầu tab, Kiểm tiền thành 1 dòng riêng như các mục khác.
-        if let kiemTien, let thanhToan, let chiTieu {
-            StatCard(icon: "banknote.fill", title: "Kiểm tiền", value: kiemTien, color: .successColor) {
-                if let tm = thanhToan.danhSachTienMat.first {
-                    AmountRow(label: tm.ten, value: tm.soTien)
+                if let kiemTien {
+                    AmountRow(label: "Kiểm tiền", value: kiemTien, color: .thongKeBlue)
                 }
-                AmountRow(label: "Trừ chi ngày", value: chiTieu.chiTieuNgay, color: .thongKeRed)
             }
         }
         if let doanhThu {
@@ -93,35 +97,54 @@ struct ThongKeView: View {
             }
         }
         if let congNo {
-            StatCard(icon: "exclamationmark.circle.fill", title: "Công nợ", value: congNo.tongCongNoNgay, color: .thongKeBrown) {
+            StatCard(icon: "exclamationmark.triangle", title: "Công nợ", value: congNo.tongCongNoNgay, color: .thongKeBrown) {
                 ForEach(congNo.danhSachCongNoNgay) { AmountRow(label: $0.tenKhachHang, value: $0.soTienNo) }
             }
         }
         if let traNo {
-            StatCard(icon: "checkmark.circle.fill", title: "Khách trả nợ", value: traNo.tongTraNoTaiQuan + traNo.tongTraNoShipper, color: .thongKePurple) {
-                SubTotalRow(label: "Tại quán", value: traNo.tongTraNoTaiQuan)
+            StatCard(icon: "checkmark.circle", title: "Khách trả nợ", value: traNo.tongTraNoTaiQuan + traNo.tongTraNoShipper, color: .thongKePurple) {
+                SubTotalRow(label: "Trả nợ tại quán", value: traNo.tongTraNoTaiQuan, color: .thongKePurple)
                 ForEach(traNo.traNoTaiQuan) { AmountRow(label: $0.tenKhachHang, value: $0.soTien) }
-                SubTotalRow(label: "Shipper", value: traNo.tongTraNoShipper)
+                SubTotalRow(label: "Trả nợ shipper", value: traNo.tongTraNoShipper, color: .thongKePurple)
                 ForEach(traNo.traNoShipper) { AmountRow(label: $0.tenKhachHang, value: $0.soTien) }
             }
         }
+    }
+
+    @ViewBuilder
+    private var theNuaDuoi: some View {
         if let chiTieu {
-            StatCard(icon: "cart.fill", title: "Chi tiêu", value: chiTieu.chiTieuNgay + chiTieu.chiTieuThang, color: .thongKeRed) {
-                SubTotalRow(label: "Chi ngày", value: chiTieu.chiTieuNgay)
+            StatCard(icon: "banknote", title: "Chi tiêu", value: chiTieu.chiTieuNgay + chiTieu.chiTieuThang, color: .thongKeRed) {
+                SubTotalRow(label: "Chi tiêu ngày", value: chiTieu.chiTieuNgay, color: .thongKeRed)
                 ForEach(chiTieu.danhSachChiTieuNgay) { AmountRow(label: $0.ten, value: $0.soTien) }
                 // "Tháng" ở đây = dòng đánh dấu Bill tháng của NGÀY này, không phải cả tháng.
-                SubTotalRow(label: "Bill tháng", value: chiTieu.chiTieuThang)
+                SubTotalRow(label: "Chi tiêu tháng", value: chiTieu.chiTieuThang, color: .thongKeRed)
                 ForEach(chiTieu.danhSachChiTieuThang) { AmountRow(label: $0.ten, value: $0.soTien) }
             }
         }
         if let chuaThanhToan {
-            StatCard(icon: "clock.fill", title: "Chưa thanh toán", value: chuaThanhToan.tongChuaThanhToan, color: .thongKeTeal) {
+            StatCard(icon: "clock", title: "Chưa thanh toán", value: chuaThanhToan.tongChuaThanhToan, color: .thongKeTeal) {
                 ForEach(chuaThanhToan.danhSach) { AmountRow(label: $0.tenKhachHang, value: $0.soTien) }
             }
         }
         if let tongNo {
-            StatCard(icon: "tray.full.fill", title: "Tổng nợ", value: tongNo.tongConLai, color: .thongKeOrange) {
+            StatCard(icon: "chart.bar", title: "Tổng nợ", value: tongNo.tongConLai, color: .thongKeOrange) {
                 ForEach(tongNo.danhSach) { AmountRow(label: $0.tenKhachHang, value: $0.tongConLai) }
+            }
+        }
+        if let giamGia {
+            // AppQuanLy: mỗi nhóm phân loại 1 dòng, bấm mở màn danh sách đơn. Ở đây liệt kê luôn từng đơn dưới nhóm.
+            StatCard(icon: "tag", title: "Giảm giá", value: giamGia.tongGiamGia, color: .thongKePurple) {
+                NhomDonGiam(nhom: giamGia.nhom ?? [], mau: .thongKePurple)
+            }
+        }
+        if let xuTang {
+            StatCard(icon: "gift", title: "Xu quán tặng", value: xuTang.tong, color: .thongKeXu) {
+                Text("Khách trả bằng Xu quán tặng — đã trừ khỏi Doanh thu")
+                    .font(.caption)
+                    .foregroundColor(.textMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                NhomDonGiam(nhom: xuTang.nhom, mau: .thongKeXu)
             }
         }
     }
@@ -139,7 +162,7 @@ struct ThongKeView: View {
         // Cùng ngày (kéo refresh/thử lại): giữ số cũ, API nào lỗi thì mục đó không bị mất.
         if key != loadedKey {
             chiTieu = nil; congNo = nil; thanhToan = nil; doanhThu = nil
-            traNo = nil; chuaThanhToan = nil; tongNo = nil
+            traNo = nil; chuaThanhToan = nil; tongNo = nil; giamGia = nil; xuTang = nil
             hasLoaded = false
         }
 
@@ -150,9 +173,16 @@ struct ThongKeView: View {
         async let e = APIClient.shared.getThongKeTraNo(ngay: ngay, thang: thang, nam: nam)
         async let f = APIClient.shared.getThongKeDonChuaThanhToan(ngay: ngay, thang: thang, nam: nam)
         async let g = APIClient.shared.getTongNo()
+        async let i = APIClient.shared.getThongKeGiamGiaNgay(ngay: ngay, thang: thang, nam: nam)
+        async let j = APIClient.shared.getThongKeXuQuanTangNgay(ngay: ngay, thang: thang, nam: nam)
 
         let r = await (a, b, c, d, e, f, g)
+        let giamGiaMoi = await i
+        let xuTangMoi = await j
         guard generation == loadGeneration else { return }   // đã có lượt load mới hơn — bỏ kết quả cũ
+
+        giamGia = giamGiaMoi ?? giamGia
+        xuTang = xuTangMoi ?? xuTang
 
         chiTieu = r.0 ?? chiTieu
         congNo = r.1 ?? congNo
@@ -162,7 +192,7 @@ struct ThongKeView: View {
         chuaThanhToan = r.5 ?? chuaThanhToan
         tongNo = r.6 ?? tongNo
         loadFailed = r.0 == nil || r.1 == nil || r.2 == nil || r.3 == nil || r.4 == nil
-            || r.5 == nil || r.6 == nil
+            || r.5 == nil || r.6 == nil || giamGiaMoi == nil
         loadedKey = key
         hasLoaded = true
     }
@@ -177,4 +207,27 @@ extension Color {
     static let thongKeRed = Color(red: 0xDC / 255, green: 0x26 / 255, blue: 0x26 / 255)
     static let thongKeTeal = Color(red: 0x03 / 255, green: 0x69 / 255, blue: 0xA1 / 255)
     static let thongKeOrange = Color(red: 0xF9 / 255, green: 0x73 / 255, blue: 0x16 / 255)
+    /// Màu chữ Xu — y AppQuanLyIOS.
+    static let thongKeXu = Color(red: 0xB4 / 255, green: 0x53 / 255, blue: 0x09 / 255)
+}
+
+extension ThongKeThanhToanDto {
+    /// Dòng phụ dưới "Xu (ví khách)" — y AppQuanLyIOS: Xu khách nạp vẫn là doanh thu, Xu quán tặng thì không. nil = backend cũ.
+    var xuViPhu: String? {
+        guard let xu = tongViXu, let tang = tongViXuThuong else { return nil }
+        return "Xu nạp \(HoaDonFormatting.money(xu - tang)) · Xu tặng \(HoaDonFormatting.money(tang))"
+    }
+}
+
+/// Thẻ Giảm giá / Xu quán tặng mở ra: mỗi nhóm (Đơn quán / App / Mua hộ…) 1 dòng tổng, dưới là từng đơn.
+private struct NhomDonGiam: View {
+    let nhom: [GiamGiaNhomDto]
+    let mau: Color
+
+    var body: some View {
+        ForEach(nhom, id: \.ten) { n in
+            SubTotalRow(label: n.ten, value: n.tong, color: mau)
+            ForEach(n.danhSach) { AmountRow(label: $0.tenKhachHang, value: $0.soTien) }
+        }
+    }
 }

@@ -259,6 +259,12 @@ actor APIClient {
     func getThongKeDonChuaThanhToan(ngay: Int, thang: Int, nam: Int) async -> ThongKeDonChuaThanhToanDto? {
         await getThongKe("don-chua-thanh-toan", ngay: ngay, thang: thang, nam: nam)
     }
+    func getThongKeGiamGiaNgay(ngay: Int, thang: Int, nam: Int) async -> ThongKeGiamGiaDto? {
+        await getThongKe("giam-gia-ngay", ngay: ngay, thang: thang, nam: nam)
+    }
+    func getThongKeXuQuanTangNgay(ngay: Int, thang: Int, nam: Int) async -> ThongKeXuQuanTangDto? {
+        await getThongKe("xu-quan-tang-ngay", ngay: ngay, thang: thang, nam: nam)
+    }
     func getTongNo() async -> TongNoDto? {
         let req = makeRequest("/api/ThongKe/tong-no")
         let (data, _) = await send(req)
