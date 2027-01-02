@@ -12,6 +12,27 @@ struct LuongLinhDongDto: Decodable, Hashable {
     let soNgayNghi: Int
     /// Ngày đã qua mà chưa trả lời ca — chưa tính tiền.
     let soNgayChuaRoCa: Int
+
+    /// "12 ngày full · 5 ngày đến 6h", ca 0 ngày thì bỏ; nil = chưa có ngày nào.
+    var moTaNgay: String? {
+        var phan: [String] = []
+        if soNgayFull > 0 { phan.append("\(soNgayFull) ngày full") }
+        if soNgayDen6h > 0 { phan.append("\(soNgayDen6h) ngày đến 6h") }
+        return phan.isEmpty ? nil : phan.joined(separator: " · ")
+    }
+
+    /// nil = đủ ca, không cần nhắc.
+    var nhacChonCa: String? { soNgayChuaRoCa > 0 ? "\(soNgayChuaRoCa) ngày chưa chọn ca" : nil }
+}
+
+struct CachTinhCa: Hashable {
+    let ten: String
+    let soNgay: Int
+    let muc: Double
+    let soNgayThang: Int
+    let tien: Double
+    /// "Full: 12 × <mức tháng> ÷ 31"
+    var chu: String { "\(ten): \(soNgay) × \(HoaDonFormatting.money(muc)) ÷ \(soNgayThang)" }
 }
 
 /// Mức lương một THÁNG nếu làm cả tháng cùng một ca.
@@ -19,22 +40,21 @@ struct MucLuongLinhDong: Hashable {
     var full: Double
     var den6h: Double
 
-    func tienFull(_ d: LuongLinhDongDto) -> Double { full * Double(d.soNgayFull) / Double(max(d.soNgayThang, 1)) }
-    func tienDen6h(_ d: LuongLinhDongDto) -> Double { den6h * Double(d.soNgayDen6h) / Double(max(d.soNgayThang, 1)) }
+    private func phanFull(_ d: LuongLinhDongDto) -> Double { full * Double(d.soNgayFull) / Double(max(d.soNgayThang, 1)) }
+    private func phanDen6h(_ d: LuongLinhDongDto) -> Double { den6h * Double(d.soNgayDen6h) / Double(max(d.soNgayThang, 1)) }
 
-    /// Cộng trước rồi mới làm tròn đến đồng.
-    func ketQua(_ d: LuongLinhDongDto, thuong: Double, ung: Double) -> Double {
-        (tienFull(d) + tienDen6h(d) + thuong - ung).rounded()
-    }
+    /// Số ở dòng "Lương": cộng hai ca trước rồi mới làm tròn đến đồng.
+    func luong(_ d: LuongLinhDongDto) -> Double { (phanFull(d) + phanDen6h(d)).rounded() }
 
-    /// "12 ngày × <mức tháng> ÷ 31"
-    static func cachTinh(_ soNgay: Int, _ muc: Double, _ d: LuongLinhDongDto) -> String {
-        "\(soNgay) ngày × \(HoaDonFormatting.money(muc)) ÷ \(d.soNgayThang)"
-    }
+    func conNhan(_ d: LuongLinhDongDto, thuong: Double, ung: Double) -> Double { luong(d) + thuong - ung }
 
-    /// nil = đủ ca, không cần nhắc.
-    static func nhacChuaRoCa(_ d: LuongLinhDongDto) -> String? {
-        d.soNgayChuaRoCa > 0 ? "Còn \(d.soNgayChuaRoCa) ngày chưa rõ ca, chưa tính tiền" : nil
+    /// Cách tính từng ca (chạm dòng Lương mới hiện), ca 0 ngày thì bỏ. Lẻ 1đ do làm tròn dồn vào dòng dưới để cộng lại đúng số Lương.
+    func cachTinh(_ d: LuongLinhDongDto) -> [CachTinhCa] {
+        let tienFull = phanFull(d).rounded()
+        var dong: [CachTinhCa] = []
+        if d.soNgayFull > 0 { dong.append(CachTinhCa(ten: "Full", soNgay: d.soNgayFull, muc: full, soNgayThang: d.soNgayThang, tien: tienFull)) }
+        if d.soNgayDen6h > 0 { dong.append(CachTinhCa(ten: "Đến 6h", soNgay: d.soNgayDen6h, muc: den6h, soNgayThang: d.soNgayThang, tien: luong(d) - tienFull)) }
+        return dong
     }
 }
 
