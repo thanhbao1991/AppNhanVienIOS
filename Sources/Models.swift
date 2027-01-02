@@ -301,6 +301,8 @@ struct LuongShipperDto: Decodable {
     let ngayNghi: [String]?
     /// Từng khoản ứng trong tháng — đủ mọi dòng cộng vào chiUng, kể cả bill tháng và dòng chủ quán nhập (máy chủ từ 31/12/2026).
     let ungChiTiet: [ChiTieuHangNgayDto]?
+    /// Số ngày từng ca của người làm linh động (từ tháng 1/2027); nil = tính lương như thường.
+    let linhDong: LuongLinhDongDto?
 }
 
 struct ActionResult { let success: Bool; let message: String?; var warnings: [String] = [] }
