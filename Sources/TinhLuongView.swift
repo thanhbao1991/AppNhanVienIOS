@@ -6,7 +6,8 @@ import SwiftUI
 /// Công thức: Còn nhận = Lương hiện tại + Thưởng chuyên cần − Ứng. Chủ quán 30/12/2026: chỉ 1 card, "Còn nhận" là dòng tổng
 /// ở dưới cùng, không chữ giải thích; chạm Thưởng chuyên cần xem ngày nghỉ. 31/12/2026: chạm Đã ứng / Thưởng thì MỞ CHI TIẾT
 /// NGAY TRONG THẺ (kiểu StatCard), không mở màn mới ("mở ra chi tiết chứ đừng mở màn mới").
-/// Người làm linh động (Hân, từ tháng 1/2027): máy chủ gửi `linhDong` → 2 dòng Làm full / Làm đến 6h thay dòng Lương hiện tại.
+/// Người làm linh động (Hân, từ tháng 1/2027): máy chủ gửi `linhDong` → dòng Lương = full + đến 6h, chạm mới mở cách tính
+/// (chủ quán 03/01/2027: 2 dòng riêng "hơi rối"). Thẻ y hệt TinhLuongView AppQuanLyIOS: Lương · Thưởng · Đã ứng · Còn nhận.
 struct TinhLuongView: View {
     @Binding var isLoggedIn: Bool
     private let shipperTen = CauHinhTaiKhoan.tenShip
@@ -16,6 +17,7 @@ struct TinhLuongView: View {
     @State private var hasLoaded = false
     /// Điền sẵn theo bảng nhét lúc build (BangLuong — ⛔ không lấy từ máy chủ) — vẫn sửa tại chỗ được để thử, không lưu.
     @State private var luongHienTaiText = CauHinhTaiKhoan.luongMacDinh.map { Self.formatThousands(String(Int($0))) } ?? ""
+    @State private var moLuong = false
     @State private var moUng = false
     @State private var moThuong = false
     @FocusState private var luongFocused: Bool
@@ -34,11 +36,12 @@ struct TinhLuongView: View {
         return HoaDonFormatting.moneyFormatter.string(from: NSNumber(value: value)) ?? digits
     }
 
+    private var laLinhDong: Bool { luong?.linhDong != nil }
     private var mucLinhDong: MucLuongLinhDong? { BangLuong.cua(shipperTen)?.linhDong }
 
     private func tinhKetQua(_ luong: LuongShipperDto) -> Double? {
         let thuong = luong.thuongDuThang ?? 0
-        if let d = luong.linhDong { return mucLinhDong?.ketQua(d, thuong: thuong, ung: luong.chiUng) }
+        if let d = luong.linhDong { return mucLinhDong?.conNhan(d, thuong: thuong, ung: luong.chiUng) }
         guard let luongHienTai else { return nil }
         return luongHienTai + thuong - luong.chiUng
     }
@@ -98,7 +101,7 @@ struct TinhLuongView: View {
     @ViewBuilder
     private var khoiThuong: some View {
         Button { withAnimation(.easeInOut(duration: 0.2)) { moThuong.toggle() } } label: {
-            dongBam("plus", "Thưởng chuyên cần", luong?.thuongDuThang ?? 0, .successColor, mo: moThuong)
+            dongBam("plus", "Thưởng chuyên cần", luong?.thuongDuThang ?? 0, .successColor, mo: moThuong, dau: laLinhDong ? "+" : "")
         }
         .buttonStyle(.plain)
         if moThuong {
@@ -112,7 +115,7 @@ struct TinhLuongView: View {
     @ViewBuilder
     private var khoiUng: some View {
         Button { withAnimation(.easeInOut(duration: 0.2)) { moUng.toggle() } } label: {
-            dongBam("minus", "Đã ứng", luong?.chiUng ?? 0, .dangerColor, mo: moUng)
+            dongBam("minus", "Đã ứng", luong?.chiUng ?? 0, .dangerColor, mo: moUng, dau: laLinhDong ? "−" : "")
         }
         .buttonStyle(.plain)
         if moUng {
@@ -122,34 +125,43 @@ struct TinhLuongView: View {
         }
     }
 
-    /// Tiền từng ca — y hệt 2 dòng ở Tính lương AppQuanLyIOS.
+    /// Dòng Lương = full + đến 6h; chạm mở cách tính từng ca ngay trong thẻ.
     @ViewBuilder
     private func khoiLinhDong(_ d: LuongLinhDongDto) -> some View {
-        let muc = mucLinhDong
-        dongCa("sun.max.fill", "Làm full", muc.map { MucLuongLinhDong.cachTinh(d.soNgayFull, $0.full, d) } ?? "\(d.soNgayFull) ngày", muc?.tienFull(d).rounded())
-        Divider().padding(.leading, 56)
-        dongCa("sunset.fill", "Làm đến 6h", muc.map { MucLuongLinhDong.cachTinh(d.soNgayDen6h, $0.den6h, d) } ?? "\(d.soNgayDen6h) ngày", muc?.tienDen6h(d).rounded())
-        if let nhac = MucLuongLinhDong.nhacChuaRoCa(d) {
-            Text(nhac)
-                .font(.caption)
-                .foregroundColor(.dangerColor)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 56)
+        let cachTinh = mucLinhDong?.cachTinh(d) ?? []
+        Button { withAnimation(.easeInOut(duration: 0.2)) { moLuong.toggle() } } label: {
+            dongLuongLinhDong(d, coCachTinh: !cachTinh.isEmpty)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(!cachTinh.isEmpty)
+        if moLuong && !cachTinh.isEmpty {
+            KhungCachTinh(dong: cachTinh)
+                .padding(.horizontal, 12)
                 .padding(.bottom, 12)
         }
     }
 
-    private func dongCa(_ icon: String, _ ten: String, _ cachTinh: String, _ tien: Double?) -> some View {
+    private func dongLuongLinhDong(_ d: LuongLinhDongDto, coCachTinh: Bool) -> some View {
         HStack(spacing: 12) {
-            IconBadge(symbol: icon, color: .brandPrimary, size: 32)
+            IconBadge(symbol: "banknote", color: .brandPrimary, size: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(ten).font(.subheadline.weight(.medium))
-                Text(cachTinh).font(.caption).foregroundColor(.textMuted)
+                Text("Lương").font(.subheadline.weight(.medium)).foregroundColor(.primary)
+                if let moTa = d.moTaNgay { Text(moTa).font(.caption).foregroundColor(.textMuted) }
+                if let nhac = d.nhacChonCa { Text(nhac).font(.caption).foregroundColor(.dangerColor) }
             }
             Spacer()
-            if let tien { MoneyText(value: tien, font: .subheadline.bold()) }
+            if let muc = mucLinhDong { MoneyText(value: muc.luong(d), font: .subheadline.bold()) }
+            if coCachTinh { muiTen(moLuong) }
         }
         .padding(12)
+        .contentShape(Rectangle())
+    }
+
+    private func muiTen(_ mo: Bool) -> some View {
+        Image(systemName: "chevron.down")
+            .font(.caption.weight(.semibold))
+            .foregroundColor(.textMuted.opacity(0.6))
+            .rotationEffect(.degrees(mo ? 180 : 0))
     }
 
     private var dongLuong: some View {
@@ -172,16 +184,15 @@ struct TinhLuongView: View {
     }
 
     /// Dòng chạm được: icon tròn + chữ bên trái, số tiền + mũi tên xuống (xoay lên khi đang mở) bên phải.
-    private func dongBam(_ icon: String, _ ten: String, _ tien: Double, _ mau: Color, mo: Bool) -> some View {
+    private func dongBam(_ icon: String, _ ten: String, _ tien: Double, _ mau: Color, mo: Bool, dau: String = "") -> some View {
         HStack(spacing: 12) {
             IconBadge(symbol: icon, color: mau, size: 32)
             Text(ten).font(.subheadline.weight(.medium)).foregroundColor(.primary)
             Spacer()
-            MoneyText(value: tien, font: .subheadline.bold(), color: mau)
-            Image(systemName: "chevron.down")
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.textMuted.opacity(0.6))
-                .rotationEffect(.degrees(mo ? 180 : 0))
+            // Dấu + / − chỉ ở thẻ người làm linh động; 0đ thì không dấu.
+            Text((tien == 0 ? "" : dau) + HoaDonFormatting.money(tien))
+                .font(.subheadline.bold()).foregroundColor(mau).monospacedDigit()
+            muiTen(mo)
         }
         .padding(12)
         .contentShape(Rectangle())
@@ -216,5 +227,28 @@ struct TinhLuongView: View {
 
         luong = await APIClient.shared.getLuongShipperThang(ten: shipperTen, thang: thang, nam: nam)
         hasLoaded = true
+    }
+}
+
+/// Khung xám "Full: 12 × … ÷ 31" mở ra dưới dòng Lương — giống nhau ở hai app.
+struct KhungCachTinh: View {
+    let dong: [CachTinhCa]
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(dong, id: \.self) { d in
+                HStack {
+                    Text(d.chu)
+                    Spacer()
+                    Text(HoaDonFormatting.money(d.tien)).monospacedDigit()
+                }
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(.systemGray6)))
     }
 }

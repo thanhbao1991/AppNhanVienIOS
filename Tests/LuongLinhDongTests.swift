@@ -12,19 +12,19 @@ final class LuongLinhDongTests: XCTestCase {
 
     func test_caThangMotCa_raDungMucThang_moiDoDaiThang() {
         for n in [28, 29, 30, 31] {
-            XCTAssertEqual(muc.ketQua(ngay(n, full: n, den6h: 0), thuong: 0, ung: 0), 12_000_000)
-            XCTAssertEqual(muc.ketQua(ngay(n, full: 0, den6h: n), thuong: 0, ung: 0), 6_000_000)
+            XCTAssertEqual(muc.conNhan(ngay(n, full: n, den6h: 0), thuong: 0, ung: 0), 12_000_000)
+            XCTAssertEqual(muc.conNhan(ngay(n, full: 0, den6h: n), thuong: 0, ung: 0), 6_000_000)
         }
     }
 
     func test_tronCa_congTruocRoiMoiLamTron() {
         // 1.161.290,32 + 193.548,39 = 1.354.838,71 — làm tròn từng dòng trước thì thiếu 1đ.
-        XCTAssertEqual(muc.ketQua(ngay(31, full: 3, den6h: 1), thuong: 0, ung: 0), 1_354_839)
+        XCTAssertEqual(muc.conNhan(ngay(31, full: 3, den6h: 1), thuong: 0, ung: 0), 1_354_839)
         // Nghỉ 1 ngày không tính tiền, có thưởng + ứng.
-        XCTAssertEqual(muc.ketQua(ngay(31, full: 12, den6h: 18, nghi: 1), thuong: 0, ung: 1_800_000), 6_329_032)
-        XCTAssertEqual(muc.ketQua(ngay(30, full: 20, den6h: 10), thuong: 500_000, ung: 0), 10_500_000)
+        XCTAssertEqual(muc.conNhan(ngay(31, full: 12, den6h: 18, nghi: 1), thuong: 0, ung: 1_800_000), 6_329_032)
+        XCTAssertEqual(muc.conNhan(ngay(30, full: 20, den6h: 10), thuong: 500_000, ung: 0), 10_500_000)
         // Giữa tháng: mới có 2 ngày đến 6h.
-        XCTAssertEqual(muc.ketQua(ngay(31, full: 0, den6h: 2), thuong: 500_000, ung: 0), 887_097)
+        XCTAssertEqual(muc.conNhan(ngay(31, full: 0, den6h: 2), thuong: 500_000, ung: 0), 887_097)
     }
 
     /// Bảng lương nhét lúc build (GitHub Secret). Thiếu / hỏng thì không có mức nào, không đoán số.
@@ -40,10 +40,29 @@ final class LuongLinhDongTests: XCTestCase {
         }
     }
 
+    /// Hai dòng cách tính cộng lại đúng số Lương, kể cả lúc làm tròn lệch 1đ.
+    func test_cachTinh_congLaiDungLuong_caKhongCoNgayThiBo() {
+        let d = ngay(31, full: 3, den6h: 1)
+        XCTAssertEqual(muc.luong(d), 1_354_839)
+        XCTAssertEqual(muc.cachTinh(d).map(\.tien), [1_161_290, 193_549])
+        XCTAssertEqual(muc.cachTinh(d).map(\.chu), ["Full: 3 × 12.000.000đ ÷ 31", "Đến 6h: 1 × 6.000.000đ ÷ 31"])
+        for n in 28...31 {
+            for f in 0...n {
+                let x = ngay(n, full: f, den6h: n - f)
+                XCTAssertEqual(muc.cachTinh(x).map(\.tien).reduce(0, +), muc.luong(x))
+            }
+        }
+        XCTAssertEqual(muc.cachTinh(ngay(31, full: 0, den6h: 2)).map(\.ten), ["Đến 6h"])
+        XCTAssertTrue(muc.cachTinh(ngay(31, full: 0, den6h: 0)).isEmpty)
+    }
+
     func test_chuHien() {
-        XCTAssertEqual(MucLuongLinhDong.cachTinh(12, 12_000_000, ngay(31, full: 12, den6h: 0)), "12 ngày × 12.000.000đ ÷ 31")
-        XCTAssertNil(MucLuongLinhDong.nhacChuaRoCa(ngay(31, full: 1, den6h: 1)))
-        XCTAssertEqual(MucLuongLinhDong.nhacChuaRoCa(ngay(31, full: 1, den6h: 1, chuaRo: 2)), "Còn 2 ngày chưa rõ ca, chưa tính tiền")
+        XCTAssertEqual(ngay(31, full: 12, den6h: 5).moTaNgay, "12 ngày full · 5 ngày đến 6h")
+        XCTAssertEqual(ngay(31, full: 0, den6h: 2).moTaNgay, "2 ngày đến 6h")
+        XCTAssertEqual(ngay(31, full: 1, den6h: 0).moTaNgay, "1 ngày full")
+        XCTAssertNil(ngay(31, full: 0, den6h: 0).moTaNgay)
+        XCTAssertNil(ngay(31, full: 1, den6h: 1).nhacChonCa)
+        XCTAssertEqual(ngay(31, full: 1, den6h: 1, chuaRo: 1).nhacChonCa, "1 ngày chưa chọn ca")
     }
 
     /// Máy chủ cũ / người không làm linh động / tháng 12: không có linhDong → app tính như trước.
