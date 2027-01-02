@@ -144,6 +144,19 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :DennGitSha string ${SHORT_SHA}" Sources/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" Sources/Info.plist
 
+      # Bang luong (03/01/2027): repo cong khai -> so nam o secret BANG_LUONG (base64 cua JSON, xem Sources/LuongLinhDong.swift).
+      # CHI nhet o job testflight, KHONG nhet o job build (.ipa chua ky la artifact ai cung tai duoc). Khong in gi ra log.
+      - name: Stamp salary table into Info.plist
+        env:
+          BANG_LUONG: ${{ secrets.BANG_LUONG }}
+        run: |
+          if [ -z "$BANG_LUONG" ]; then
+            echo "::warning::Thieu secret BANG_LUONG - app se hien 'Chua co muc luong'"
+            exit 0
+          fi
+          /usr/libexec/PlistBuddy -c "Add :BangLuong string ${BANG_LUONG}" Sources/Info.plist > /dev/null 2>&1 \
+            || { echo "Khong nhet duoc bang luong vao Info.plist"; exit 1; }
+
       # Theo huong dan chinh thuc cua GitHub cho macOS runner:
       # https://docs.github.com/actions/deployment/deploying-xcode-applications/installing-an-apple-certificate-on-macos-runners-for-xcode-development
       - name: Import signing certificate + provisioning profile
